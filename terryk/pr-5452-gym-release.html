@@ -6,9 +6,9 @@
 <title>NVIDIA-NeMo/RL #5452 — RL now tells Gym which checkpoints it still keeps</title>
 <style>
 :root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
-  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922;--purple:#bc8cff}
 :root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
-  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700;--purple:#8250df}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
@@ -24,12 +24,6 @@ code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui
 .status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
 .status dd{margin:0;font-size:14px}
 .verdict{font-weight:700} .verdict.good{color:var(--green)} .verdict.open{color:var(--red)}
-nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
-nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;background:var(--surface);
-  color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
-nav.chain a:hover{background:var(--surface2);text-decoration:none}
-nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
-p.chainnote{color:var(--dim);font-size:12px;margin:0 0 16px}
 .bg{border-left:3px solid var(--accent);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px}
 .tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
 .tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;max-width:min(340px,80vw);
@@ -38,18 +32,24 @@ p.chainnote{color:var(--dim);font-size:12px;margin:0 0 16px}
 svg{max-width:100%;height:auto;display:block;margin:14px 0}
 svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
 svg .pr{fill:var(--surface);stroke:var(--dim);stroke-width:1.2;stroke-dasharray:5 4}
+svg .proc{fill:none;stroke:var(--dim);stroke-width:1.2;stroke-dasharray:6 4}
+svg .actor{fill:none;stroke:var(--purple);stroke-width:1.4;stroke-dasharray:6 4}
+svg .life{stroke:var(--border);stroke-width:1.2;stroke-dasharray:3 4}
+svg .lock{fill:var(--orange);opacity:.16}
+svg .bgt{fill:var(--accent);opacity:.08}
+svg .act{fill:var(--orange);opacity:.55}
 svg .lbl{fill:var(--text);font:12px ui-monospace,Menlo,monospace}
-svg .lbb{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .lbb{fill:var(--text);font:bold 12.5px -apple-system,sans-serif}
 svg .note{fill:var(--dim);font:11.5px -apple-system,sans-serif}
 svg .hdr{fill:var(--accent);font:bold 13px -apple-system,sans-serif}
+svg .ptag{fill:var(--dim);font:italic 11px -apple-system,sans-serif}
+svg .atag{fill:var(--purple);font:italic 11px -apple-system,sans-serif}
 svg .cell{font:10px ui-monospace,Menlo,monospace;fill:var(--text)}
-svg .ok{fill:var(--green);opacity:.5}
-svg .leak{fill:var(--orange);opacity:.6}
-svg .del{fill:var(--red);opacity:.5}
+svg .ok{fill:var(--green);opacity:.5} svg .leak{fill:var(--orange);opacity:.6} svg .del{fill:var(--red);opacity:.5}
 svg .x{stroke:var(--red);stroke-width:1.6}
-svg .arr{stroke:var(--accent);stroke-width:1.8;fill:none}
-svg .ah{fill:var(--accent)}
-svg .redt{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .arr{stroke:var(--accent);stroke-width:1.6;fill:none}
+svg .ret{stroke:var(--dim);stroke-width:1.4;fill:none;stroke-dasharray:5 4}
+svg .ah{fill:var(--accent)} svg .ahr{fill:var(--dim)}
 svg .grt{fill:var(--green);font:bold 12px -apple-system,sans-serif}
 svg .ort{fill:var(--orange);font:bold 12px -apple-system,sans-serif}
 svg a text{text-decoration:underline;fill:var(--accent);font:11.5px ui-monospace,Menlo,monospace}
@@ -79,58 +79,38 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11.5px ui-monospace
 <h1>After pruning a checkpoint, RL now tells Gym which checkpoints it still keeps, so Gym can delete the old sandboxes</h1>
 <p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5452">NVIDIA-NeMo/RL #5452</a> ·
 Gym side: <a href="https://github.com/NVIDIA-NeMo/Gym/pull/5264">Gym #5264</a> (the release call) ·
-RL permalinks pin the PR head <code>48de8ff</code>, Gym permalinks pin RL's Gym submodule <code>9e2e5d0</code>.</p>
+RL permalinks pin the PR head <code>2e2ddce</code>; Gym permalinks pin the Gym the PR now uses, <code>98458af</code>.</p>
 
 <div class="status"><dl>
 <dt>Before</dt><dd>RL deleted old rollout snapshot folders but never told Gym. Sandbox snapshots kept in an outside sandbox service for those checkpoints stayed there forever.</dd>
-<dt>This PR</dt><dd>After each published snapshot, and once at the end of the run, RL lists the snapshots still on disk and calls Gym's <code>release</code> with their Gym checkpoint IDs. Gym deletes what only the other checkpoints used, in the background, after RL lets go of its save lock. RL also gives each Gym deployment its own <code>checkpoint.state_dir</code> inside the run's checkpoint folder.</dd>
-<dt>Status</dt><dd><span class="verdict good">Works with Gym's release API.</span> The PR's own Gym version has no server that deletes on release. The Gym bump that just merged to main (<a href="https://github.com/NVIDIA-NeMo/RL/pull/5432">#5432</a>) brings the first one, so the feature goes live when this PR merges. Still open: no test checks the end-of-run release (<a href="https://github.com/NVIDIA-NeMo/RL/pull/5452#discussion_r4796286141">review comment C2</a>).</dd>
+<dt>This PR</dt><dd>After each published snapshot, and once at the end of the run, RL lists the snapshots still on disk and calls Gym's <code>release</code> with their Gym checkpoint IDs. Gym deletes what only the other checkpoints used, in the background, after RL lets go of its save lock.</dd>
+<dt>Status</dt><dd><span class="verdict good">Takes effect when the PR merges.</span> The PR includes main's Gym bump (<a href="https://github.com/NVIDIA-NeMo/RL/pull/5553">#5553</a>, Gym <code>98458af</code>), whose swebench server deletes sandbox snapshots on release. <span class="verdict open">Open:</span> no test checks the end-of-run release (<a href="https://github.com/NVIDIA-NeMo/RL/pull/5452#discussion_r4796286141">review comment C2</a>).</dd>
 </dl></div>
 
 <div class="bg"><b>Background.</b> A Gym server that runs code in sandboxes can save each session's sandbox as a <span class="tip" tabindex="0" data-tip="A copy of a sandbox kept in the sandbox service (outside RL's checkpoint folder), so a later restore can bring the session back.">sandbox snapshot</span>. RL's own checkpoint only stores the Gym checkpoint ID, in <code>gym_checkpoint.json</code> inside each rollout snapshot folder. So deleting RL's folder cannot delete the sandbox snapshot; only Gym can, and Gym needs RL to say which checkpoints it may still restore. Dotted words have a short explanation: hover or tap them.</div>
 
-<p>After a snapshot is published and old ones are pruned, the snapshotter lists every published snapshot folder
-(<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L1175">snapshots.py:1172</a>,
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/algorithms/rollout_checkpointing/manifest.py#L649-L686"><code>published_snapshot_dirs</code></a>).
-The Gym backend reads the checkpoint ID from each folder's <code>gym_checkpoint.json</code>, once per folder
-(<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/checkpointing/nemo_gym.py#L696-L745"><code>_gym_checkpoint_ids</code></a>).
-The coordinator sends that list, with the latest checkpoint RL started, to every Gym deployment
-(<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/gym_checkpoint_coordinator.py#L573-L605"><code>GymCheckpointCoordinator.release</code></a>).
-Only servers that report <span class="tip" tabindex="0" data-tip="A flag each Gym server reports: its checkpoints keep something outside Gym (like sandbox snapshots) that only a release deletes.">keeps_external_state</span> are asked
-(<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/gym_checkpoint_adapter.py#L392-L422">adapter</a>).</p>
-
 <h2>The same five checkpoints, before and after</h2>
-
-<svg viewBox="0 0 940 470" role="img" aria-label="Five checkpoints, two pruned. Before: their sandbox snapshots stay forever. After: release deletes them.">
+<svg viewBox="0 0 940 250" role="img" aria-label="Five checkpoints, two pruned. Before: their sandbox snapshots stay forever. After: release deletes them.">
   <text class="hdr" x="20" y="22">Before this PR</text>
   <text class="hdr" x="490" y="22">After this PR</text>
   <text class="note" x="20" y="44">RL checkpoint folder, keep_top_k: 3 (step_1, step_2 pruned)</text>
   <text class="note" x="490" y="44">RL checkpoint folder, keep_top_k: 3 (step_1, step_2 pruned)</text>
-  <!-- folders left -->
-  <g>
   <rect class="pr" x="20" y="54" width="78" height="40" rx="6"/><text class="note" x="28" y="70">step_1</text><text class="note" x="28" y="86">rollout-a</text>
   <rect class="pr" x="104" y="54" width="78" height="40" rx="6"/><text class="note" x="112" y="70">step_2</text><text class="note" x="112" y="86">rollout-b</text>
   <rect class="box" x="188" y="54" width="78" height="40" rx="6"/><text class="lbl" x="196" y="70">step_3</text><text class="lbl" x="196" y="86">rollout-c</text>
   <rect class="box" x="272" y="54" width="78" height="40" rx="6"/><text class="lbl" x="280" y="70">step_4</text><text class="lbl" x="280" y="86">rollout-d</text>
   <rect class="box" x="356" y="54" width="78" height="40" rx="6"/><text class="lbl" x="364" y="70">step_5</text><text class="lbl" x="364" y="86">rollout-e</text>
-  </g>
-  <g>
   <rect class="pr" x="490" y="54" width="78" height="40" rx="6"/><text class="note" x="498" y="70">step_1</text><text class="note" x="498" y="86">rollout-a</text>
   <rect class="pr" x="574" y="54" width="78" height="40" rx="6"/><text class="note" x="582" y="70">step_2</text><text class="note" x="582" y="86">rollout-b</text>
   <rect class="box" x="658" y="54" width="78" height="40" rx="6"/><text class="lbl" x="666" y="70">step_3</text><text class="lbl" x="666" y="86">rollout-c</text>
   <rect class="box" x="742" y="54" width="78" height="40" rx="6"/><text class="lbl" x="750" y="70">step_4</text><text class="lbl" x="750" y="86">rollout-d</text>
   <rect class="box" x="826" y="54" width="78" height="40" rx="6"/><text class="lbl" x="834" y="70">step_5</text><text class="lbl" x="834" y="86">rollout-e</text>
-  </g>
-  <!-- before: no call -->
   <text class="note" x="20" y="122">(no call to Gym)</text>
-  <!-- after: release arrow -->
   <path class="arr" d="M697 98 L697 138"/><path class="ah" d="M691 132 L697 142 L703 132 Z"/>
   <text class="lbl" x="490" y="114">release(latest = rollout-e,</text>
   <text class="lbl" x="490" y="130">        kept = [rollout-c, d, e])</text>
   <text class="note" x="20" y="156">Sandbox service (outside RL's folder): 4 sandbox snapshots per checkpoint</text>
   <text class="note" x="490" y="156">Sandbox service: Gym deletes what only rollout-a and -b used</text>
-  <!-- grids -->
-  <g id="gl">
   <rect class="leak" x="22" y="166" width="17" height="20"/><text class="cell" x="24" y="180">a1</text>
   <rect class="leak" x="41" y="166" width="17" height="20"/><text class="cell" x="43" y="180">a2</text>
   <rect class="leak" x="60" y="166" width="17" height="20"/><text class="cell" x="62" y="180">a3</text>
@@ -151,8 +131,6 @@ Only servers that report <span class="tip" tabindex="0" data-tip="A flag each Gy
   <rect class="ok" x="377" y="166" width="17" height="20"/><text class="cell" x="379" y="180">e2</text>
   <rect class="ok" x="396" y="166" width="17" height="20"/><text class="cell" x="398" y="180">e3</text>
   <rect class="ok" x="415" y="166" width="17" height="20"/><text class="cell" x="417" y="180">e4</text>
-  </g>
-  <g>
   <rect class="del" x="492" y="166" width="17" height="20"/><text class="cell" x="494" y="180">a1</text>
   <rect class="del" x="511" y="166" width="17" height="20"/><text class="cell" x="513" y="180">a2</text>
   <rect class="del" x="530" y="166" width="17" height="20"/><text class="cell" x="532" y="180">a3</text>
@@ -161,7 +139,6 @@ Only servers that report <span class="tip" tabindex="0" data-tip="A flag each Gy
   <rect class="del" x="595" y="166" width="17" height="20"/><text class="cell" x="597" y="180">b2</text>
   <rect class="del" x="614" y="166" width="17" height="20"/><text class="cell" x="616" y="180">b3</text>
   <rect class="del" x="633" y="166" width="17" height="20"/><text class="cell" x="635" y="180">b4</text>
-  <path class="x" d="M492 166 L650 186 M492 186 L650 166"/>
   <rect class="ok" x="660" y="166" width="17" height="20"/><text class="cell" x="662" y="180">c1</text>
   <rect class="ok" x="679" y="166" width="17" height="20"/><text class="cell" x="681" y="180">c2</text>
   <rect class="ok" x="698" y="166" width="17" height="20"/><text class="cell" x="700" y="180">c3</text>
@@ -174,85 +151,66 @@ Only servers that report <span class="tip" tabindex="0" data-tip="A flag each Gy
   <rect class="ok" x="847" y="166" width="17" height="20"/><text class="cell" x="849" y="180">e2</text>
   <rect class="ok" x="866" y="166" width="17" height="20"/><text class="cell" x="868" y="180">e3</text>
   <rect class="ok" x="885" y="166" width="17" height="20"/><text class="cell" x="887" y="180">e4</text>
-  </g>
+  <path class="x" d="M492 166 L650 186 M492 186 L650 166"/>
   <text class="ort" x="20" y="210">8 of 20 leak, and 4 more after every prune</text>
   <text class="grt" x="490" y="210">8 deleted; 12 kept for steps 3–5</text>
-  <!-- legend -->
   <rect class="ok" x="20" y="226" width="14" height="12"/><text class="note" x="40" y="237">kept: a restore may need it</text>
   <rect class="leak" x="210" y="226" width="14" height="12"/><text class="note" x="230" y="237">leaked: nothing ever deletes it</text>
   <rect class="del" x="420" y="226" width="14" height="12"/><text class="note" x="440" y="237">deleted by the release</text>
   <rect class="pr" x="600" y="225" width="22" height="14" rx="3"/><text class="note" x="628" y="237">dashed folder = pruned by RL</text>
-
-  <!-- call chain -->
-  <text class="lbb" x="20" y="276">How one release travels (after each published snapshot, and once at run end)</text>
-  <rect class="box" x="10" y="290" width="172" height="86" rx="7"/>
-  <text class="note" x="20" y="308">① snapshotter</text>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L1189-L1209"><text x="20" y="326">_release_environment_</text><text x="20" y="342">state</text></a>
-  <text class="note" x="20" y="364">3 folders: step_3…step_5</text>
-  <rect class="box" x="194" y="290" width="172" height="86" rx="7"/>
-  <text class="note" x="204" y="308">② Gym env checkpoint</text>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/checkpointing/nemo_gym.py#L621-L700"><text x="204" y="326">release</text></a>
-  <text class="note" x="204" y="346">reads gym_checkpoint.json</text>
-  <text class="note" x="204" y="364">→ {rollout-c, d, e}; latest</text>
-  <rect class="box" x="378" y="290" width="172" height="86" rx="7"/>
-  <text class="note" x="388" y="308">③ coordinator (RL)</text>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/gym_checkpoint_coordinator.py#L573-L605"><text x="388" y="326">release</text></a>
-  <text class="note" x="388" y="346">names rollout-e (from ②)</text>
-  <text class="note" x="388" y="364">one Ray call per deployment</text>
-  <rect class="box" x="562" y="290" width="172" height="86" rx="7"/>
-  <text class="note" x="572" y="308">④ Gym actor + adapter</text>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/gym_checkpoint_adapter.py#L392-L422"><text x="572" y="326">release</text></a>
-  <text class="note" x="572" y="346">asks only servers with</text>
-  <text class="note" x="572" y="364">keeps_external_state</text>
-  <rect class="box" x="746" y="290" width="184" height="86" rx="7"/>
-  <text class="note" x="756" y="308">⑤ Gym (at the pin)</text>
-  <a href="https://github.com/NVIDIA-NeMo/Gym/blob/9e2e5d0ad0d1723acef1b63beb28292da16f7c5b/nemo_gym/server_runtime/_checkpoint/coordination.py#L276-L305"><text x="756" y="326">coordination.release</text></a>
-  <text class="note" x="756" y="346">POST …/release; server</text>
-  <text class="note" x="756" y="364">deletes a1–b4</text>
-  <path class="arr" d="M182 333 L192 333"/><path class="arr" d="M366 333 L376 333"/><path class="arr" d="M550 333 L560 333"/><path class="arr" d="M734 333 L744 333"/>
-  <text class="note" x="20" y="404">Failures only warn; the next release retries. A read error skips the release; a bad manifest is just left out.</text>
-  <text class="note" x="20" y="422">Same four RL layers as the existing forget call (</text>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/gym_checkpoint_coordinator.py#L543"><text x="290" y="422">coordinator.forget</text></a>
-  <text class="note" x="426" y="422">); they share nothing after step ④.</text>
-  <text class="note" x="20" y="446">At run end: the same call, after the checkpointer shutdown finishes pruning (</text>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/algorithms/single_controller.py#L1005-L1010"><text x="452" y="446">single_controller.py:1008</text></a>
-  <text class="note" x="626" y="446">). It never sends an empty list.</text>
 </svg>
 
-<h2>The change, as pseudocode</h2>
+<h2>One release, step by step</h2>
+<p>Each column is one component, grouped by the process or <span class="tip" tabindex="0" data-tip="A Ray actor is a Python object living in its own worker process; other processes call its methods through Ray.">Ray actor</span> it lives in. Orange is the time RL holds the snapshotter's save lock; blue is the part that runs in the background.</p>
+<svg viewBox="0 0 940 690" role="img" aria-label="Sequence of one release across the SingleController actor, the NemoGym Ray actor, the Gym server and the sandbox service.">
+  <rect class="proc" x="128" y="30" width="394" height="590" rx="8"/>
+  <text class="ptag" x="136" y="46">SingleControllerActor process (Ray actor, 1 CPU)</text>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/single_controller.py#L326"><text x="136" y="62">single_controller.py</text></a>
+  <rect class="actor" x="532" y="30" width="136" height="590" rx="8"/>
+  <text class="atag" x="540" y="46">Ray actor × deployments</text>
+  <rect class="proc" x="674" y="30" width="136" height="590" rx="8"/>
+  <text class="ptag" x="682" y="46">Gym server process</text>
+  <rect class="lock" x="130" y="130" width="392" height="250"/>
+  <text class="ort" x="436" y="146">save lock held</text>
+  <rect class="bgt" x="390" y="392" width="538" height="172"/>
+  <text class="lbb" x="396" y="558" style="fill:var(--accent)">background task, no lock</text>
+  <rect class="box" x="0" y="72" width="124" height="40" rx="6"/><text class="lbb" x="6" y="88">checkpoint folder</text><text class="note" x="6" y="104">(shared disk)</text><path class="life" d="M62 112 L62 612"/><rect class="box" x="134" y="72" width="124" height="40" rx="6"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L905"><text x="140" y="88">RolloutSnapshotter</text></a><text class="note" x="140" y="104">snapshot pump task</text><path class="life" d="M196 112 L196 612"/><rect class="box" x="264" y="72" width="124" height="40" rx="6"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/checkpointing/nemo_gym.py#L621"><text x="270" y="88">GymEnvironment-</text></a><text class="note" x="270" y="104">Checkpoint</text><path class="life" d="M326 112 L326 612"/><rect class="box" x="394" y="72" width="124" height="40" rx="6"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/gym_checkpoint_coordinator.py#L576"><text x="400" y="88">GymCheckpoint-</text></a><text class="note" x="400" y="104">Coordinator</text><path class="life" d="M456 112 L456 612"/><rect class="box" x="538" y="72" width="124" height="40" rx="6"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/nemo_gym.py#L1189"><text x="544" y="88">NemoGym actor</text></a><text class="note" x="544" y="104">+ checkpoint adapter</text><path class="life" d="M600 112 L600 612"/><rect class="box" x="680" y="72" width="124" height="40" rx="6"/><a href="https://github.com/NVIDIA-NeMo/Gym/blob/98458af5c98774cf2864b509b4cb08a48ba48e71/resources_servers/swebench/sandbox_session_checkpoints.py#L452"><text x="686" y="88">swebench server</text></a><text class="note" x="686" y="104">(Gym, HTTP)</text><path class="life" d="M742 112 L742 612"/><rect class="box" x="804" y="72" width="124" height="40" rx="6"/><text class="lbb" x="810" y="88">sandbox service</text><text class="note" x="810" y="104">(outside RL)</text><path class="life" d="M866 112 L866 612"/>
+  <rect class="act" x="192" y="140" width="8" height="236"/>
+  <path class="arr" d="M196 160 L64 160"/><path class="ah" d="M72 155 L64 160 L72 165 Z"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L905"><text x="70" y="152">① publish step_5/…/snapshot_N</text></a><path class="arr" d="M196 194 L64 194"/><path class="ah" d="M72 189 L64 194 L72 199 Z"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/rollout_checkpointing/manifest.py#L656-L693"><text x="70" y="186">② list snapshots (os.scandir)</text></a><path class="arr" d="M196 228 L324 228"/><path class="ah" d="M316 223 L324 228 L316 233 Z"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L1203"><text x="204" y="220">③ release(3 folders)</text></a><path class="arr" d="M326 262 L64 262"/><path class="ah" d="M72 257 L64 262 L72 267 Z"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/checkpointing/nemo_gym.py#L696"><text x="70" y="254">④ read new gym_checkpoint.json → c, d, e</text></a><path class="arr" d="M326 296 L454 296"/><path class="ah" d="M446 291 L454 296 L446 301 Z"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/checkpointing/nemo_gym.py#L640"><text x="334" y="288">⑤ latest_checkpoint_id → rollout-e</text></a><circle cx="326" cy="330" r="3.5" fill="var(--accent)"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/checkpointing/nemo_gym.py#L662"><text x="334" y="334">⑥ start background task, return</text></a><circle cx="196" cy="368" r="3.5" fill="var(--accent)"/><text class="note" x="204" y="372">⑦ save lock released: a trainer checkpoint can run now</text><path class="arr" d="M456 418 L598 418"/><path class="ah" d="M590 413 L598 418 L590 423 Z"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/gym_checkpoint_coordinator.py#L576-L610"><text x="464" y="410">⑧ checkpoint_release(rollout-e, [c,d,e]) to every deployment</text></a><path class="arr" d="M600 456 L740 456"/><path class="ah" d="M732 451 L740 456 L732 461 Z"/><a href="https://github.com/NVIDIA-NeMo/Gym/blob/98458af5c98774cf2864b509b4cb08a48ba48e71/nemo_gym/server_runtime/_checkpoint/coordination.py#L276-L305"><text x="608" y="448">⑨ POST …/release (keepers only)</text></a><path class="arr" d="M742 494 L864 494"/><path class="ah" d="M856 489 L864 494 L856 499 Z"/><a href="https://github.com/NVIDIA-NeMo/Gym/blob/98458af5c98774cf2864b509b4cb08a48ba48e71/resources_servers/swebench/sandbox_session_checkpoints.py#L452"><text x="750" y="486">⑩ delete a1–b4</text></a><path class="ret" d="M742 532 L458 532"/><path class="ahr" d="M466 527 L458 532 L466 537 Z"/><text class="note" x="464" y="524">⑪ {} or per-server failures → one warning; the next release retries</text><path class="arr" d="M196 600 L324 600"/><path class="ah" d="M316 595 L324 600 L316 605 Z"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L920"><text x="204" y="592">⑫ next snapshot: wait_released() before the lock and before Gym prepare</text></a>
+  <text class="note" x="20" y="640">Each arrow is labeled with the call and what crosses it. Solid = call, dashed = reply. Example: 5 checkpoints, step_1–2 pruned (figure above).</text>
+  <text class="note" x="20" y="658">At run end: after the checkpointer shutdown finishes pruning, the same ②–⑪ run once more and RL waits for ⑪ (</text>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/single_controller.py#L1050-L1055"><text x="620" y="658">single_controller.py:1053</text></a>
+  <text class="note" x="800" y="658">).</text>
+  <text class="note" x="20" y="676">A read error at ② skips the release. ⑨ goes to no server unless it keeps sandbox snapshots, so with any other server nothing is sent.</text>
+</svg>
 <p class="pclbl">End of a snapshot save, before</p>
-<pre class="pc"><span class="who"># snapshot loop (asyncio task), holding the snapshotter's save lock</span>
+<pre class="pc"><span class="who"># snapshot pump (asyncio task in the SingleController actor), holding the save lock</span>
 async def <a href="https://github.com/NVIDIA-NeMo/RL/blob/7382b8d70ab3e1ba99851a969d368a37ce9152e6/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L890">save_snapshot</a>():
     ...prepare Gym, cut, commit, resume...
-    <a href="https://github.com/NVIDIA-NeMo/RL/blob/7382b8d70ab3e1ba99851a969d368a37ce9152e6/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L841">publish</a>(tmp, final)              <span class="cm"># rename into place, prune to keep_latest_k</span>
+    <a href="https://github.com/NVIDIA-NeMo/RL/blob/7382b8d70ab3e1ba99851a969d368a37ce9152e6/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L841">publish</a>(tmp, final)          <span class="cm"># rename into place, prune to keep_latest_k</span>
     return saved</pre>
 <p class="pclbl">After</p>
-<pre class="pc"><span class="who"># snapshot loop (asyncio task), still holding the save lock</span>
-async def <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L891">save_snapshot</a>():
-    ...prepare Gym, cut, commit, resume...
-    publish(tmp, final)              <span class="cm"># rename into place, prune to keep_latest_k</span>
-<span class="add">    dirs = <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/algorithms/rollout_checkpointing/manifest.py#L649">published_snapshot_dirs</a>(ckpt)</span>  <span class="cm"># every */rollout_snapshots/snapshot_N</span>
-<span class="add">    ids = {<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/checkpointing/nemo_gym.py#L696">manifest_id</a>(d) for d in dirs}</span> <span class="cm"># read once per folder, cached by inode + mtime</span>
-<span class="add">    latest = coordinator.latest_checkpoint_id</span>  <span class="cm"># read under the lock, with the list</span>
-<span class="add">    task = create_task(<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/gym_checkpoint_coordinator.py#L573">gym.release</a>(latest, ids))</span>  <span class="cm"># background: one wave to every deployment</span>
-    return saved                     <span class="cm"># save lock released; Gym deletes meanwhile</span>
-
-<span class="who"># next snapshot, before the save lock and before pausing Gym</span>
-<span class="add">    await <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/checkpointing/nemo_gym.py#L664">wait_released</a>()</span>          <span class="cm"># a trainer checkpoint never waits for it</span>
-
-<span class="who"># _run_pumps finally, after the pumps are cancelled</span>
-    checkpointer.shutdown()          <span class="cm"># waits for old step_N folders to be deleted</span>
-<span class="add">    await snapshots.<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/algorithms/single_controller.py#L1008">release_environment_state</a>()</span>  <span class="cm"># same call, takes the save lock</span></pre>
-<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L1178-L1209"><code>release_environment_state</code> / <code>_release_environment_state</code></a>,
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/checkpointing/nemo_gym.py#L621-L745"><code>GymEnvironmentCheckpoint.release</code></a>,
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/environments/nemo_gym.py#L1615-L1627"><code>checkpoint_release</code></a> (Gym actor).</p>
-<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5452#discussion_r4796286141">review comment C2 — single_controller.py:1008 (no test of the end-of-run release)</a></p>
+<pre class="pc"><span class="who"># snapshot pump, same task</span>
+async def <a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L905">save_snapshot</a>():
+<span class="add">    await env.<a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/checkpointing/nemo_gym.py#L664">wait_released</a>()</span>        <span class="cm"># ⑫ the previous release, outside the lock</span>
+    async with save_lock:
+        ...prepare Gym, cut, commit, resume...
+        publish(tmp, final)
+<span class="add">        dirs = <a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/rollout_checkpointing/manifest.py#L656">published_snapshot_dirs</a>(ckpt)</span>  <span class="cm"># ② raises on a read error → skip</span>
+<span class="add">        ids = {<a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/checkpointing/nemo_gym.py#L696">manifest_id</a>(d) for d in dirs}</span>   <span class="cm"># ④ read once per folder; bad file left out</span>
+<span class="add">        latest = coordinator.<a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/gym_checkpoint_coordinator.py#L340">latest_checkpoint_id</a></span>  <span class="cm"># ⑤ read with the list</span>
+<span class="add">        create_task(<a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/checkpointing/nemo_gym.py#L681">send_release</a>(latest, ids))</span>  <span class="cm"># ⑥ ⑧–⑪ run after the lock</span>
+    return saved</pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/rollout_checkpointing/snapshots.py#L1192-L1215"><code>release_environment_state</code> / <code>_release_environment_state</code></a>,
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/checkpointing/nemo_gym.py#L621-L695"><code>GymEnvironmentCheckpoint.release</code> / <code>wait_released</code></a>,
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/gym_checkpoint_adapter.py#L380-L410"><code>GymCheckpointAdapter.release</code></a>,
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/environments/nemo_gym.py#L1669"><code>checkpoint_release</code></a> (Gym actor).
+RL gives each Gym deployment its own <code>checkpoint.state_dir</code> under the run's checkpoint folder (<a href="https://github.com/NVIDIA-NeMo/RL/blob/2e2ddce47864ee9677ccd368a70d4274b7451bc6/nemo_rl/algorithms/single_controller_utils/setup.py#L1034-L1043">setup.py</a>); the swebench server keeps its record of sandbox snapshots there.</p>
+<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5452#discussion_r4796286141">review comment C2 — single_controller.py:1053 (no test of the end-of-run release)</a></p>
 
 <div class="hl">
-<strong>What this means.</strong> With a sandbox server, each pruned checkpoint stops leaking its sandbox snapshots.
-At RL's current Gym version nothing is deleted yet, and the PR adds one cheap call per Gym deployment per snapshot.
-It goes live with the Gym bump now on main (<a href="https://github.com/NVIDIA-NeMo/RL/pull/5432">#5432</a>). That bump's sandbox server refuses to start without <code>checkpoint.state_dir</code>, which this PR now sets (<a href="https://github.com/NVIDIA-NeMo/RL/blob/48de8ff7c7e99caefd085843712b33b1450fe0e5/nemo_rl/algorithms/single_controller_utils/setup.py#L909-L918">setup.py</a>), so no RL change is needed for that bump.
-A run keeps the sandbox snapshots of the checkpoints still on disk when it ends. The guide now says how to delete them by hand.
+<strong>What this means.</strong> With a sandbox server, each pruned checkpoint stops leaking its sandbox snapshots. A trainer checkpoint never waits for the deletes; only the next rollout snapshot does (⑫).
+A run keeps the sandbox snapshots of the checkpoints still on disk when it ends, so a later run can resume; the guide says how to delete them by hand.
 </div>
 
 </div>
