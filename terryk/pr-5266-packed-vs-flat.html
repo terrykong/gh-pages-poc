@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NVIDIA-NeMo/RL #5266 — where captured logprobs go, with and without packing</title>
+<title>NVIDIA-NeMo/RL #5266 — what packing changes in memory</title>
 <style>
 :root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
-  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922;--purple:#bc8cff}
 :root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
-  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700;--purple:#8250df}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);
   font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
@@ -34,34 +34,37 @@ nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px soli
 nav.chain a:hover{background:var(--surface2)}
 nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
 p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
-.bg{border-left:4px solid var(--dim);background:var(--surface);padding:8px 14px;margin:10px 0;font-size:14px}
 .fast{border-left:4px solid var(--orange);background:var(--surface);padding:8px 14px;margin:10px 0;font-size:14px}
 .hl{border-left:4px solid var(--accent);background:var(--surface);padding:10px 16px;margin:18px 0;border-radius:0 8px 8px 0}
-.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
-.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;
-  width:max-content;max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);
-  border:1px solid var(--border);border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;
-  font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .cref{margin:6px 0 0;font-size:13px}
-.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace;margin:0 4px 4px 0}
 svg{max-width:100%;height:auto;display:block;margin:14px 0}
 svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.4}
 svg .new{fill:var(--surface);stroke:var(--green);stroke-width:2}
 svg .hot{fill:var(--surface);stroke:var(--orange);stroke-width:2}
 svg .lane{fill:var(--accent);font:bold 13px -apple-system,sans-serif}
 svg .lbl{fill:var(--text);font:bold 12.5px -apple-system,sans-serif}
-svg .val{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .val{fill:var(--text);font:12px ui-monospace,Menlo,monospace}
+svg .cv{fill:var(--text);font:12px ui-monospace,Menlo,monospace;text-anchor:middle}
 svg .note{fill:var(--dim);font:11.5px -apple-system,sans-serif}
-svg .warm{fill:var(--orange);font:11.5px -apple-system,sans-serif}
+svg .work{fill:var(--orange);font:12px -apple-system,sans-serif}
+svg .good{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .bad{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .obj{fill:var(--surface2);stroke:var(--orange);stroke-width:1.4}
+svg .ptr{stroke:var(--dim);stroke-width:1}
+svg .slot{fill:var(--surface2);stroke:var(--green);stroke-width:1.4}
+svg .np{fill:var(--surface2);stroke:var(--purple);stroke-width:1.4}
+svg .pad{fill:var(--surface);stroke:var(--dim);stroke-width:1;stroke-dasharray:3 2}
+svg .keep{fill:none;stroke:var(--green);stroke-width:2.5}
+svg .drop{fill:none;stroke:var(--red);stroke-width:2.5}
 svg .arr{stroke:var(--dim);stroke-width:1.5;fill:none;marker-end:url(#ah)}
 svg .ahd{fill:var(--dim)}
 svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,Menlo,monospace}
 .pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);
   border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
 .pc .add{color:var(--green);font-weight:600}
-.pc .del{color:var(--red);text-decoration:line-through}
 .pc .cm{color:var(--dim)}
-.pc .who{color:var(--orange)}
+.pc .work{color:var(--orange)}
 .pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
 .pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
 .pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
@@ -79,101 +82,191 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,M
   document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
 <div class="wrap">
 
-<h1>Where a captured request's logprobs go, with and without packing</h1>
+<h1>What packing changes: the same three tokens, stored two ways</h1>
 <p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5266">NVIDIA-NeMo/RL #5266</a>
 (“perf(vllm): add opt-in packed captured logprob histories”). NeMo-RL links pin the PR head
-<code>068d3921</code>; vLLM links pin <code>v0.33.0</code> (<code>4ba787ec</code>).</p>
+<code>d7ed9d23</code>; vLLM links pin <code>v0.33.0</code> (<code>4ba787ec</code>).</p>
 
 <div class="status"><dl>
-<dt>Before</dt><dd>With <code>flat_logprobs: true</code>, vLLM's own code stores each generated token's logprob. Per engine step it turns the numbers into Python lists, decodes each token to text, and appends to a <code>FlatLogprobs</code> object.</dd>
-<dt>This PR</dt><dd>Adds <code>packed_capture_logprobs</code> (off by default). For captured, text-only, no-top-k, non-streamed requests, it swaps vLLM's store for three numeric arrays and a bulk append, and reads the selected values back without building a dict per token.</dd>
-<dt>Status</dt><dd><span class="verdict open">Open — one crash bug, and no speed numbers on this head yet.</span> The crash is on the <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5266-topk-crash.html">next page</a>; both are in the review comments.</dd>
+<dt>Before</dt><dd>With <code>flat_logprobs: true</code>, vLLM stores each generated token's logprob as Python values in lists, and decodes each token to text on the way in.</dd>
+<dt>This PR</dt><dd>Adds <code>packed_capture_logprobs</code> (off by default). For captured, text-only, non-streamed requests <b>without top-k</b>, it stores the same numbers as raw bytes in three typed arrays and skips the decode.</dd>
+<dt>Status</dt><dd><span class="verdict open">Open — one crash bug (C3), no speed numbers on this head (C4), and no top-k support (question C9).</span></dd>
 </dl></div>
 
 <nav class="chain">
   <span class="here">packed vs native</span>
   <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5266-topk-crash.html">top-k crash</a>
 </nav>
-<p class="chainnote">Two pages on this PR, one question each. This one: what the new path does differently.</p>
+<p class="chainnote">Two pages on this PR, one question each. This one: what the new path stores, and which columns it keeps.</p>
 
-<div class="bg"><b>Background.</b> In RL training, each generated token needs the log-probability the generator gave it, so training can compare it to its own. NeMo-RL serves vLLM over HTTP. For <span class="tip" tabindex="0" data-tip="A request whose tokens and logprobs NeMo-RL records itself, through the Gym token-capture hook, instead of reading them from the HTTP reply.">captured</span> requests it reads the logprobs straight from vLLM's per-request state with <a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/utils.py#L73"><code>extract_generation_logprobs</code></a>. The cost this PR attacks is CPU time on the generation actor while vLLM files those numbers away, one token at a time. Dotted words have a short explanation: hover or tap them.</div>
+<p>Every engine step, vLLM hands each request one <b>row</b> per new token: the token <b>id</b>, its <b>logprob</b>, and its <b>rank</b> (where the sampled token stood in the model's sorted list; 1 = most likely). Training only needs the logprob; the id is used to check alignment. Both paths still run once per request per step. The change is how much work each run does, and what stays in memory afterwards.</p>
 
-<div class="fast"><b>Why it should be faster.</b> The GPU work is the same in both paths. The packed path skips three CPU steps per token: turning numpy rows into Python lists, decoding the token to text (vLLM's <a href="https://github.com/vllm-project/vllm/blob/4ba787ec9959e566d3b587a796dff07673324da5/vllm/v1/engine/logprobs.py#L97-L108"><code>convert_ids_list_to_tokens</code> + <code>_verify_tokens</code></a>), and one append per token. A multi-token step becomes one <code>frombytes</code> copy per column. Nothing reads the skipped text for captured requests: NeMo-RL already skips building the reply's logprob objects for them (<a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/chat_server.py#L612-L624">chat_server.py:612</a>). <b>The only numbers so far</b> are an older CPU-only synthetic run (8 requests × 131,072 tokens: 7.56 s → 6.07 s), not measured on this head and not as a share of a training step. <b>The ceiling moves on the next vLLM bump:</b> upstream <a href="https://github.com/vllm-project/vllm/pull/60542">vllm#60542</a> (merged, not yet released) gives native vLLM its own bulk append, but it still decodes the text. After that bump, only the decode step is left to save, so it needs measuring again.</div>
+<div class="fast"><b>Why it should be faster.</b> The GPU work is the same. Per token, the native path does <code>.tolist()</code>, a tokenizer decode, a decode check, and six list appends, and it keeps a new Python float and a new text string alive for the whole request. The packed path copies three numbers into raw buffers and keeps no Python object per token. The decoded text is never read for captured calls (NeMo-RL already skips building the reply's logprob objects: <a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/chat_server.py#L700-L712">chat_server.py:700</a>). This all runs in the frontend's single output loop, so less work there means less waiting for every request on it. <b>Not measured on this head</b> (C4). Upstream <a href="https://github.com/vllm-project/vllm/pull/60542">vllm#60542</a> (in v0.34.1rc0 / v0.35.0rc0) gives vLLM its own array path but still decodes text, so the gap shrinks after a bump.</div>
 
-<h2>One token, through both paths</h2>
+<h2>After three tokens: what sits in memory</h2>
 
-<p>One engine step makes one token for one captured request: token <code>7</code>, logprob <code>-0.5</code>, rank <code>4</code>. vLLM hands it over as <code>ids [1, 1]</code> = <code>[positions, columns]</code>. Column 0 is always the sampled token. The hook decides per request which path the request takes (<a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/patches.py#L72-L80">patches.py:72-80</a>). Values below are from a real run of the PR's class.</p>
-
-<svg viewBox="0 0 940 470" role="img" aria-label="Two lanes: native vLLM path and packed path, from engine row to the value training reads; they converge at extract_generation_logprobs">
+<svg viewBox="0 0 940 600" role="img" aria-label="Three engine rows go into two stores. Native: Python lists whose cells each point to a separate Python object, plus a decoded string per token. Packed: three contiguous typed arrays of raw numbers. Both give extract_generation_logprobs the same three values.">
 <defs><marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path class="ahd" d="M0,0 L8,4 L0,8 z"/></marker></defs>
-<text class="lane" x="14" y="22">native vLLM (flat_logprobs: true)</text>
-<text class="lane" x="490" y="22">packed (packed_capture_logprobs: true)</text>
 
-<rect class="box" x="14" y="34" width="912" height="56" rx="8"/>
-<text class="lbl" x="28" y="56">① engine row for this request (same input, both lanes)</text>
-<text class="val" x="28" y="77">ids [[7]]   values [[-0.5]] float32   ranks [4]      shape [positions=1, columns=1]</text>
+<text class="lbl" x="14" y="22">① vLLM's engine hands over one numpy row per token (same input to both paths)</text>
+<!-- step rows -->
+<g>
+<text class="note" x="60" y="44">step 1</text>
+<rect class="np" x="60" y="50" width="62" height="28"/><text class="cv" x="91" y="69">7</text>
+<rect class="np" x="122" y="50" width="62" height="28"/><text class="cv" x="153" y="69">-0.50</text>
+<rect class="np" x="184" y="50" width="40" height="28"/><text class="cv" x="204" y="69">4</text>
+<text class="note" x="350" y="44">step 2</text>
+<rect class="np" x="350" y="50" width="62" height="28"/><text class="cv" x="381" y="69">42</text>
+<rect class="np" x="412" y="50" width="62" height="28"/><text class="cv" x="443" y="69">-1.20</text>
+<rect class="np" x="474" y="50" width="40" height="28"/><text class="cv" x="494" y="69">1</text>
+<text class="note" x="640" y="44">step 3</text>
+<rect class="np" x="640" y="50" width="62" height="28"/><text class="cv" x="671" y="69">13</text>
+<rect class="np" x="702" y="50" width="62" height="28"/><text class="cv" x="733" y="69">-0.10</text>
+<rect class="np" x="764" y="50" width="40" height="28"/><text class="cv" x="784" y="69">1</text>
+<text class="note" x="60" y="96">columns: id · logprob · rank   (example values)</text>
+</g>
 
-<path class="arr" d="M220 90 L220 112"/><path class="arr" d="M700 90 L700 112"/>
+<path class="arr" d="M230 104 L230 126"/><path class="arr" d="M700 104 L700 126"/>
 
-<rect class="box" x="14" y="114" width="440" height="96" rx="8"/>
-<text class="lbl" x="28" y="136">② LogprobsProcessor._update_sample_logprobs</text>
-<text class="val" x="28" y="157">for each position: .tolist() → [7] [-0.5] 4</text>
-<text class="val" x="28" y="175">decode token 7 to text (tokenizer)</text>
-<a href="https://github.com/vllm-project/vllm/blob/4ba787ec9959e566d3b587a796dff07673324da5/vllm/v1/engine/logprobs.py#L73-L122"><text x="28" y="198">vllm/v1/engine/logprobs.py:73</text></a>
+<text class="lane" x="14" y="146">native vLLM (flat_logprobs: true)</text>
+<text class="lane" x="486" y="146">packed (packed_capture_logprobs: true)</text>
 
-<rect class="new" x="486" y="114" width="440" height="96" rx="8"/>
-<text class="lbl" x="500" y="136">② update() installed by PackedCaptureLogprobs</text>
-<text class="val" x="500" y="157">append_arrays(ids, values, ranks)</text>
-<text class="val" x="500" y="175">no .tolist(), no decode; 1 copy per column</text>
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/patches.py#L87-L96"><text x="500" y="198">patches.py:87</text></a>
+<!-- work per step -->
+<rect class="box" x="14" y="156" width="440" height="78" rx="8"/>
+<text class="lbl" x="28" y="176">② work for every token</text>
+<text class="work" x="28" y="196">.tolist()  →  decode(7) = " the"  →  check the decode</text>
+<text class="work" x="28" y="214">→  6 list appends (id, logprob, rank, text, start, end)</text>
+<a href="https://github.com/vllm-project/vllm/blob/4ba787ec9959e566d3b587a796dff07673324da5/vllm/v1/engine/logprobs.py#L87-L122"><text x="270" y="228">v1/engine/logprobs.py:87</text></a>
 
-<path class="arr" d="M220 210 L220 232"/><path class="arr" d="M700 210 L700 232"/>
+<rect class="new" x="486" y="156" width="440" height="78" rx="8"/>
+<text class="lbl" x="500" y="176">② work for every token</text>
+<text class="good" x="500" y="196">append_arrays: copy the 3 numbers as raw bytes</text>
+<text class="note" x="500" y="214">no .tolist(), no decode, no Python object kept</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/patches.py#L90-L100"><text x="780" y="228">patches.py:90</text></a>
 
-<rect class="box" x="14" y="234" width="440" height="96" rx="8"/>
-<text class="lbl" x="28" y="256">③ stored in FlatLogprobs (Python lists)</text>
-<text class="val" x="28" y="277">token_ids [7]  logprobs [-0.5]  ranks [4]</text>
-<text class="val" x="28" y="295">decoded_tokens ["…text…"]</text>
-<a href="https://github.com/vllm-project/vllm/blob/4ba787ec9959e566d3b587a796dff07673324da5/vllm/logprobs.py#L178-L196"><text x="28" y="318">vllm/logprobs.py:178</text></a>
+<path class="arr" d="M230 234 L230 254"/><path class="arr" d="M700 234 L700 254"/>
 
-<rect class="new" x="486" y="234" width="440" height="96" rx="8"/>
-<text class="lbl" x="500" y="256">③ stored in PackedSelectedLogprobs (arrays)</text>
-<text class="val" x="500" y="277">_ids q[7]  _values d[-0.5]  _ranks q[4]</text>
-<text class="val" x="500" y="295">no text kept (decoded_token is None)</text>
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/packed_logprobs.py#L27-L45"><text x="500" y="318">packed_logprobs.py:27</text></a>
+<!-- native memory -->
+<rect class="box" x="14" y="256" width="440" height="236" rx="8"/>
+<text class="lbl" x="28" y="276">③ FlatLogprobs: Python lists of pointers</text>
+<text class="note" x="28" y="294">each ● is a separate Python object the list points to</text>
+<text class="val" x="28" y="325">token_ids</text>
+<circle class="obj" cx="170" cy="321" r="16"/><text class="cv" x="170" y="325">7</text>
+<circle class="obj" cx="230" cy="321" r="16"/><text class="cv" x="230" y="325">42</text>
+<circle class="obj" cx="290" cy="321" r="16"/><text class="cv" x="290" y="325">13</text>
+<text class="val" x="28" y="369">logprobs</text>
+<circle class="obj" cx="170" cy="365" r="20"/><text class="cv" x="170" y="369">-0.5</text>
+<circle class="obj" cx="230" cy="365" r="20"/><text class="cv" x="230" y="369">-1.2</text>
+<circle class="obj" cx="290" cy="365" r="20"/><text class="cv" x="290" y="369">-0.1</text>
+<text class="val" x="28" y="413">ranks</text>
+<circle class="obj" cx="170" cy="409" r="16"/><text class="cv" x="170" y="413">4</text>
+<circle class="obj" cx="230" cy="409" r="16"/><text class="cv" x="230" y="413">1</text>
+<circle class="obj" cx="290" cy="409" r="16"/><text class="cv" x="290" y="413">1</text>
+<text class="val" x="28" y="457">decoded_tokens</text>
+<rect class="obj" x="146" y="441" width="50" height="24" rx="11"/><text class="cv" x="171" y="457">" the"</text>
+<rect class="obj" x="206" y="441" width="50" height="24" rx="11"/><text class="cv" x="231" y="457">" cat"</text>
+<rect class="obj" x="266" y="441" width="50" height="24" rx="11"/><text class="cv" x="291" y="457">" sat"</text>
+<text class="note" x="330" y="369">+ start / end</text>
+<text class="note" x="330" y="385">index lists</text>
+<text class="work" x="28" y="484">kept per token: a float, a text string, 6 list slots</text>
 
-<path class="arr" d="M220 330 L420 368"/><path class="arr" d="M700 330 L520 368"/>
+<!-- packed memory -->
+<rect class="new" x="486" y="256" width="440" height="236" rx="8"/>
+<text class="lbl" x="500" y="276">③ PackedSelectedLogprobs: 3 raw buffers</text>
+<text class="note" x="500" y="294">each ▭ is 8 bytes inside one block; no object per cell</text>
+<text class="val" x="500" y="325">_ids</text>
+<rect class="slot" x="610" y="307" width="64" height="28"/><text class="cv" x="642" y="325">7</text>
+<rect class="slot" x="674" y="307" width="64" height="28"/><text class="cv" x="706" y="325">42</text>
+<rect class="slot" x="738" y="307" width="64" height="28"/><text class="cv" x="770" y="325">13</text>
+<text class="val" x="500" y="369">_values</text>
+<rect class="slot" x="610" y="351" width="64" height="28"/><text class="cv" x="642" y="369">-0.5</text>
+<rect class="slot" x="674" y="351" width="64" height="28"/><text class="cv" x="706" y="369">-1.2</text>
+<rect class="slot" x="738" y="351" width="64" height="28"/><text class="cv" x="770" y="369">-0.1</text>
+<text class="val" x="500" y="413">_ranks</text>
+<rect class="slot" x="610" y="395" width="64" height="28"/><text class="cv" x="642" y="413">4</text>
+<rect class="slot" x="674" y="395" width="64" height="28"/><text class="cv" x="706" y="413">1</text>
+<rect class="slot" x="738" y="395" width="64" height="28"/><text class="cv" x="770" y="413">1</text>
+<text class="val" x="500" y="457">text</text>
+<text class="note" x="610" y="457">not stored (decoded_token = None)</text>
+<text class="good" x="500" y="484">kept per token: 24 bytes, nothing else</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/packed_logprobs.py#L27-L45"><text x="760" y="440">packed_logprobs.py:27</text></a>
 
-<rect class="hot" x="190" y="370" width="560" height="62" rx="8"/>
-<text class="lbl" x="204" y="392">④ extract_generation_logprobs — the two paths meet here</text>
-<text class="val" x="204" y="414">both return [-0.5]  →  training's generation logprobs</text>
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/utils.py#L101-L104"><text x="580" y="424">utils.py:101</text></a>
+<path class="arr" d="M230 492 L420 528"/><path class="arr" d="M700 492 L520 528"/>
 
-<rect class="new" x="14" y="446" width="14" height="12"/><text class="note" x="34" y="456">new in this PR</text>
-<rect class="hot" x="150" y="446" width="14" height="12"/><text class="note" x="170" y="456">where they converge</text>
-<text class="warm" x="320" y="456">After ④ only decoded_token differs; nothing reads it for captured requests.</text>
+<rect class="hot" x="190" y="530" width="560" height="56" rx="8"/>
+<text class="lbl" x="204" y="551">④ extract_generation_logprobs: the two paths meet here</text>
+<text class="val" x="204" y="572">both return [-0.5, -1.2, -0.1]  →  training</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/utils.py#L109-L112"><text x="640" y="572">utils.py:109</text></a>
 </svg>
+
+<p class="note" style="color:var(--dim);font-size:13px;margin-top:-4px">Two details. The running total (<code>cumulative_logprob</code>) is still added one value at a time in Python, on purpose, so it matches vLLM to the last bit (<a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/packed_logprobs.py#L95-L99">packed_logprobs.py:95</a>). Small ints like 7 or 1 are shared by Python, so the real per-token cost on the native side is the float, the string, and the decode work.</p>
+
+<h2>When top-k is asked: which columns each path keeps</h2>
+
+<p>Top-k logprobs are not a separate payload. vLLM puts them <b>in the same row</b>: column 0 is the sampled token, columns 1..k are the top-k (<a href="https://github.com/vllm-project/vllm/blob/4ba787ec9959e566d3b587a796dff07673324da5/vllm/logprobs.py#L189-L196">vllm/logprobs.py:189</a>). Routing indices travel in their own field, which is why packing leaves them alone. Example below: sampled token 42 is also the top-1, so it shows up twice.</p>
+
+<svg viewBox="0 0 940 360" role="img" aria-label="Three cases for one token's row. A: no top-k, width 1, packed keeps column 0. B: another request in the same step asked for top-3, so every row is padded to width 4, packed expects width 1 and crashes (C3). C: score centering asks top-3 for the captured call itself, setup refuses packing today (C9).">
+<text class="note" x="150" y="20">col 0</text><text class="note" x="232" y="20">col 1</text><text class="note" x="306" y="20">col 2</text><text class="note" x="380" y="20">col 3</text>
+<text class="note" x="150" y="34">sampled</text><text class="note" x="232" y="34">top-1</text><text class="note" x="306" y="34">top-2</text><text class="note" x="380" y="34">top-3</text>
+
+<!-- A -->
+<text class="lbl" x="14" y="66">A · no top-k</text>
+<text class="note" x="14" y="84">today's packed case</text>
+<rect class="np" x="140" y="48" width="74" height="40"/><text class="cv" x="177" y="64">42</text><text class="cv" x="177" y="81">-1.2</text>
+<rect class="keep" x="136" y="44" width="82" height="48" rx="4"/>
+<text class="good" x="470" y="64">packed keeps column 0 ✓</text>
+<text class="note" x="470" y="82">row shape [1, 1]: what append_arrays expects</text>
+
+<!-- B -->
+<text class="lbl" x="14" y="146">B · C3 crash</text>
+<text class="note" x="14" y="164">captured call: no top-k</text>
+<text class="note" x="14" y="180">neighbor in step: top-3</text>
+<rect class="np" x="140" y="128" width="74" height="40"/><text class="cv" x="177" y="144">42</text><text class="cv" x="177" y="161">-1.2</text>
+<rect class="pad" x="214" y="128" width="74" height="40"/><text class="cv" x="251" y="152">pad</text>
+<rect class="pad" x="288" y="128" width="74" height="40"/><text class="cv" x="325" y="152">pad</text>
+<rect class="pad" x="362" y="128" width="74" height="40"/><text class="cv" x="399" y="152">pad</text>
+<rect class="drop" x="136" y="124" width="304" height="48" rx="4"/>
+<text class="bad" x="470" y="144">packed gets [1, 4], expects [1, 1] → error</text>
+<text class="note" x="470" y="162">output loop dies; frontend down until restart</text>
+<text class="note" x="470" y="178">fix: keep [:, :1]. Native already does this.</text>
+
+<!-- C -->
+<text class="lbl" x="14" y="236">C · score centering</text>
+<text class="note" x="14" y="254">captured call itself</text>
+<text class="note" x="14" y="270">asks top-3 (k = 3)</text>
+<rect class="np" x="140" y="218" width="74" height="40"/><text class="cv" x="177" y="234">42</text><text class="cv" x="177" y="251">-1.2</text>
+<rect class="np" x="214" y="218" width="74" height="40"/><text class="cv" x="251" y="234">42</text><text class="cv" x="251" y="251">-1.2</text>
+<rect class="np" x="288" y="218" width="74" height="40"/><text class="cv" x="325" y="234">9</text><text class="cv" x="325" y="251">-1.9</text>
+<rect class="np" x="362" y="218" width="74" height="40"/><text class="cv" x="399" y="234">77</text><text class="cv" x="399" y="251">-2.3</text>
+<rect class="keep" x="136" y="214" width="304" height="48" rx="4" style="stroke-dasharray:6 3"/>
+<text class="bad" x="470" y="234">today: setup refuses packing with top_logprobs &gt; 0</text>
+<text class="note" x="470" y="252">support would keep all k+1 columns, [:, :k+1],</text>
+<text class="note" x="470" y="268">and pass cols 1..k to the score-centering reader (C9)</text>
+
+<text class="note" x="14" y="320">B and C are different problems. B is a bug: the call didn't ask for top-k, a neighbor did, and the row arrives wide anyway.</text>
+<text class="note" x="14" y="338">C is a missing feature: the call asked for top-k, and packing has nowhere to keep columns 1..k, so setup says no.</text>
+<text class="note" x="14" y="354">They share one fix: slice the row to the width the call asked for. B → width 1. C → width k+1.</text>
+</svg>
+<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5266#discussion_r4610529740">C3: top-k crash — patches.py:96</a>
+<a href="https://github.com/NVIDIA-NeMo/RL/pull/5266#discussion_r4808070601">C9: top-k support? — vllm_worker_async.py:925</a>
+<a href="https://github.com/NVIDIA-NeMo/RL/pull/5266#discussion_r4610529787">C4: speed numbers — config.py:124</a></p>
 
 <h2>The same change as pseudocode</h2>
 <p class="pclbl">Per engine step, before (native vLLM)</p>
-<pre class="pc"><span class="who"># generation actor, vLLM output loop (one task)</span>
-def <a href="https://github.com/vllm-project/vllm/blob/4ba787ec9959e566d3b587a796dff07673324da5/vllm/v1/engine/logprobs.py#L73">_update_sample_logprobs</a>(rows):
-    for ids, vals, rank in rows:               <span class="cm"># one loop turn per token</span>
-        ids, vals = ids.tolist(), vals.tolist() <span class="cm"># numpy → Python lists</span>
-        text = decode(ids)                      <span class="cm"># tokenizer, per token</span>
+<pre class="pc">def <a href="https://github.com/vllm-project/vllm/blob/4ba787ec9959e566d3b587a796dff07673324da5/vllm/v1/engine/logprobs.py#L73">_update_sample_logprobs</a>(rows):
+    for ids, vals, rank in rows:                  <span class="cm"># one turn per new token</span>
+        <span class="work">ids, vals = ids.tolist(), vals.tolist()</span>    <span class="cm"># numpy → Python objects</span>
+        <span class="work">text = decode(ids)</span>                         <span class="cm"># tokenizer, then a check</span>
         cumulative += vals[0]
-        <a href="https://github.com/vllm-project/vllm/blob/4ba787ec9959e566d3b587a796dff07673324da5/vllm/logprobs.py#L178">append_logprobs_for_next_position</a>(store, ids, vals, text, rank)</pre>
+        <span class="work"><a href="https://github.com/vllm-project/vllm/blob/4ba787ec9959e566d3b587a796dff07673324da5/vllm/logprobs.py#L178">append_logprobs_for_next_position</a>(store, ids, vals, text, rank)</span></pre>
 <p class="pclbl">Per engine step, after (packed request)</p>
-<pre class="pc"><span class="who"># generation actor, vLLM output loop (one task)</span>
-<span class="add">def <a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/patches.py#L87">update</a>(rows):</span>                              <span class="cm"># set on this request only, at add_request</span>
+<pre class="pc"><span class="add">def <a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/patches.py#L90">update</a>(rows):</span>                                 <span class="cm"># set on this request only</span>
 <span class="add">    before = len(history)</span>
-<span class="add">    history.<a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/packed_logprobs.py#L51">append_arrays</a>(ids, vals, ranks)</span>  <span class="cm"># whole step at once; C3: rows can be wider</span>
-<span class="add">    cumulative = history.cumulative_after(cumulative, start=before)</span>
-<span class="del">    for ids, vals, rank in rows: ... decode(ids) ...</span></pre>
-<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/patches.py#L40-L108"><code>PackedCaptureLogprobs</code></a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/packed_logprobs.py#L27"><code>PackedSelectedLogprobs</code></a>, installed from <a href="https://github.com/NVIDIA-NeMo/RL/blob/068d392150db48ec5b246acfa39af76321533c72/nemo_rl/models/generation/vllm/vllm_worker_async.py#L1081-L1092"><code>setup_token_capture</code></a> on every HTTP frontend.</p>
+<span class="add">    history.<a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/packed_logprobs.py#L51">append_arrays</a>(ids, vals, ranks)</span>     <span class="cm"># raw copy; C3: rows can be wider</span>
+<span class="add">    cumulative = history.cumulative_after(cumulative, start=before)</span></pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/patches.py#L43-L111"><code>PackedCaptureLogprobs</code></a> (which requests qualify: <a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/patches.py#L72-L83">patches.py:72-83</a>), <a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/packed_logprobs.py#L27"><code>PackedSelectedLogprobs</code></a>, installed from <a href="https://github.com/NVIDIA-NeMo/RL/blob/d7ed9d2341852f44fe925336574f20e99bd2a0c2/nemo_rl/models/generation/vllm/vllm_worker_async.py#L1079-L1090"><code>setup_token_capture</code></a> on every HTTP frontend.</p>
 
-<div class="hl"><b>So what.</b> Both paths hand training the same numbers, and for captured requests nothing reads the text the new path skips. So this is a pure CPU saving on the generation actor, if it holds up. Two things block it: a crash when another request in the same engine step asks for top-k logprobs (<a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5266-topk-crash.html">next page</a>), and no numbers yet on this head that show the saving as a share of a training step.</div>
-<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5266#discussion_r4610529740">review comment C3 — patches.py:93</a>
-<a href="https://github.com/NVIDIA-NeMo/RL/pull/5266#discussion_r4610529787">review comment C4 — config.py:118</a></p>
+<div class="hl"><b>So what.</b> Both paths give training the same numbers. Packing just stops vLLM from building a float, a string, and a decode per token that nobody reads for captured calls. It only covers the sampled token. Top-k runs (score centering) can't use it today, and a top-k neighbor in the same step crashes it (C3). Whether the saving matters needs numbers on this head (C4).</div>
 
 </div>
 </body>
