@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5349 — what happens when a shard does not answer its routing change</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 16px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);
+  border:1px solid var(--border);color:var(--text);border-radius:20px;padding:6px 12px;
+  font:13px/1 ui-monospace,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 20px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}
+.verdict.good{color:var(--green)}
+.bg{border-left:3px solid var(--accent);background:var(--surface);padding:10px 14px;margin:0 0 16px;font-size:14px;border-radius:0 8px 8px 0}
+.hl{border-left:3px solid var(--orange);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;
+  width:max-content;max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);
+  border:1px solid var(--border);border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;
+  font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .shared{fill:var(--surface2);stroke:var(--accent);stroke-width:1.3}
+svg .new{fill:var(--surface);stroke:var(--accent);stroke-width:2}
+svg .col{fill:var(--accent);font:bold 14px -apple-system,sans-serif}
+svg .q{fill:var(--dim);font:bold 11.5px -apple-system,sans-serif;letter-spacing:.04em}
+svg .t{fill:var(--text);font:12.5px -apple-system,sans-serif}
+svg .m{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .ok{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .bad{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .dim{fill:var(--dim);font:11.5px -apple-system,sans-serif}
+svg .barok{fill:var(--green)}
+svg .barbad{fill:var(--red)}
+svg .arr{stroke:var(--dim);stroke-width:1.4;fill:none;marker-end:url(#ah)}
+svg .ahf{fill:var(--dim)}
+svg a text{text-decoration:underline;fill:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:8px 0}
+th,td{border:1px solid var(--border);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--surface2)}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);
+  border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600}
+.pc .del{color:var(--red);text-decoration:line-through}
+.pc .cm{color:var(--dim);font-weight:400}
+.pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 0}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+.cref a:hover{background:var(--surface2);text-decoration:none}
+
+.status .verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);
+  border-radius:20px;background:var(--surface);text-decoration:none;color:var(--accent);
+  font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:18px 0;border-radius:0 8px 8px 0}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px;font-size:14px}
+.pc .gap{color:var(--red);font-weight:700}
+svg .rowbg{fill:var(--surface)}
+svg .rowgap{fill:var(--surface);stroke:var(--red);stroke-width:1.6}
+svg .hdr{fill:var(--dim);font:bold 11.5px -apple-system,sans-serif;letter-spacing:.04em}
+svg .sh{fill:var(--text);font:bold 15px ui-monospace,Menlo,monospace}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+<h1>What happens when a generation shard does not answer its routing change — and which cases the test checks</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5349">NVIDIA-NeMo/RL #5349</a> · all links pinned to head <a href="https://github.com/NVIDIA-NeMo/RL/commit/e59936ef8ccf87caf370ba60e6bc00a07a40a42e"><code>e59936ef8c</code></a></p>
+<div class="status"><dl>
+<dt>Before</dt><dd>Fleet health with <code>policy.generation.dynamo: true</code> was refused at startup.</dd>
+<dt>This PR</dt><dd>After every probe, the controller tells the backend which shards may serve. Behind Dynamo, each shard whose state changed is asked to leave or join the frontends' routing, and each kind of answer gets its own rule.</dd>
+<dt>Status</dt><dd><span class="verdict good">The rules are right at this head.</span> <span class="verdict open">Open — two of them have no test</span> (review comment C12).</dd>
+</dl></div>
+<nav class="chain"><a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5349-fleet-health-dynamo.html">how it works</a><span class="here">when a shard does not answer</span></nav>
+<p class="chainnote">Two pages on this PR. The first was written at 99b65276c5; the PR's own code has not changed since, only merges of main.</p>
+<div class="bg"><b>Background.</b> A <b>shard</b> is one vLLM engine and its workers (one per GPU it spans). Behind Dynamo, <b>frontends</b> pick which engine gets each request, from a list of engines in <span class="tip" tabindex="0" data-tip="A key-value store. Each engine keeps its own entry alive with a 30 s lease; when the process dies, the entry goes when the lease runs out.">etcd</span>. <b>Fleet health</b> probes every shard every 5 s and marks a shard <span class="tip" tabindex="0" data-tip="Failed 3 probes in a row. A DEAD shard never serves again; restart_dead_shards may replace its process.">DEAD</span> when it stops answering. The <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5349-fleet-health-dynamo.html">first page</a> shows how the two lists are kept in step. Dotted words have a short explanation: hover or tap them.</div>
+<p>Each push sends one call per changed shard and waits once, up to <code>probe_timeout_s</code> (2 s), for all of them (<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L909-L920"><code>set_serving_shards</code></a>). Then every shard's answer goes through one <code>if</code> chain (<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L921-L956">L921-L956</a>). The chain has five outcomes; the figure gives each one a shard. The PR's unit test, <a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/tests/unit/models/generation/test_vllm_generation.py#L3786"><code>test_vllm_dynamo_routes_only_the_shards_in_service</code></a>, sends shards 0–4 through it. Two lines of the chain can be changed and that test still passes.</p>
+<h2>One push, six shards</h2>
+<svg viewBox="0 0 960 508" role="img" aria-label="Six shards in one push: what each answer leads to, and whether the unit test checks it">
+<text x="18" y="22" class="q">ONE PUSH: set_serving_shards(serving={0, 4, 5}, quarantined={1, 3}, timeout_s=2)</text>
+<rect x="18" y="34" width="12" height="12" class="barok"/>
+<text x="36" y="45" class="dim">a test fails if this line changes</text>
+<rect x="262" y="34" width="12" height="12" class="barbad"/>
+<text x="280" y="45" class="dim">no test fails if this line changes (both were tried on a CPU copy of this head)</text>
+<text x="18" y="80" class="hdr">SHARD</text>
+<text x="62" y="80" class="hdr">WHAT THE PUSH WANTS</text>
+<text x="262" y="80" class="hdr">ENGINE&#x27;S ANSWER</text>
+<text x="470" y="80" class="hdr">WHAT THE BACKEND DOES</text>
+<text x="742" y="80" class="hdr">TODAY&#x27;S UNIT TEST</text>
+<rect x="8" y="96" width="944" height="54" rx="7" class="rowbg"/>
+<text x="24" y="128" class="sh">0</text>
+<text x="62" y="118" class="t">stays in</text>
+<text x="62" y="136" class="dim">no change</text>
+<text x="262" y="118" class="t">no call sent</text>
+<text x="470" y="118" class="t">nothing to do</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/tests/unit/models/generation/test_vllm_generation.py#L3823"><text x="742" y="118" class="ok">✓ shard 0</text></a>
+<rect x="8" y="158" width="944" height="54" rx="7" class="rowbg"/>
+<text x="24" y="190" class="sh">1</text>
+<text x="62" y="180" class="t">leave</text>
+<text x="62" y="198" class="dim">DEAD</text>
+<text x="262" y="180" class="t">process gone</text>
+<text x="262" y="198" class="m">ActorDiedError</text>
+<text x="470" y="180" class="t">out; its etcd lease drops</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L943-L945"><text x="470" y="198" class="t">the record (≤ 30 s)</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/tests/unit/models/generation/test_vllm_generation.py#L3805"><text x="742" y="180" class="ok">✓ shard 1</text></a>
+<rect x="8" y="220" width="944" height="54" rx="7" class="rowbg"/>
+<text x="24" y="252" class="sh">2</text>
+<text x="62" y="242" class="t">leave</text>
+<text x="62" y="260" class="dim">still in fleet&#x27;s eyes</text>
+<text x="262" y="242" class="t">no answer in 2 s</text>
+<text x="262" y="260" class="m">GetTimeoutError</text>
+<text x="470" y="242" class="t">kept; the next push</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L952-L956"><text x="470" y="260" class="t">asks again</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/tests/unit/models/generation/test_vllm_generation.py#L3836-L3840"><text x="742" y="242" class="ok">✓ shard 2</text></a>
+<rect x="8" y="282" width="944" height="54" rx="7" class="rowgap"/>
+<text x="24" y="314" class="sh">3</text>
+<text x="62" y="304" class="t">leave</text>
+<text x="62" y="322" class="dim">DEAD, tp = 2</text>
+<text x="262" y="304" class="t">unreachable</text>
+<text x="262" y="322" class="m">ActorUnavailableError</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L946-L950"><text x="470" y="304" class="t">ray.kill every worker</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L924"><text x="470" y="322" class="t">workers[lead : lead + tp]</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/tests/unit/models/generation/test_vllm_generation.py#L3792"><text x="742" y="300" class="bad">✗ test has 1 worker per</text></a>
+<text x="742" y="315" class="bad">shard: killing only the</text>
+<text x="742" y="330" class="bad">leader passes too</text>
+<rect x="8" y="344" width="944" height="54" rx="7" class="rowbg"/>
+<text x="24" y="376" class="sh">4</text>
+<text x="62" y="366" class="t">join</text>
+<text x="62" y="384" class="dim">restarted, refit done</text>
+<text x="262" y="366" class="t">endpoint started</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L934-L940"><text x="470" y="366" class="t">recorded as routed</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/tests/unit/models/generation/test_vllm_generation.py#L3801"><text x="742" y="366" class="ok">✓ shard 4</text></a>
+<rect x="8" y="406" width="944" height="54" rx="7" class="rowgap"/>
+<text x="24" y="438" class="sh">5</text>
+<text x="62" y="428" class="t">join</text>
+<text x="62" y="446" class="dim">restarted, refit done</text>
+<text x="262" y="428" class="t">no answer in 2 s</text>
+<text x="262" y="446" class="m">GetTimeoutError</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L934"><text x="470" y="428" class="t">NOT recorded; the next</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L952-L956"><text x="470" y="446" class="t">push asks again</text></a>
+<text x="742" y="424" class="bad">✗ no shard like this:</text>
+<text x="742" y="439" class="bad">recording it anyway</text>
+<text x="742" y="454" class="bad">passes too</text>
+<text x="18" y="490" class="dim">tp = workers per shard. Today&#x27;s test: shards 0–4, 1 worker each. Shard 5 and tp = 2 come from the suggested test.</text>
+</svg>
+<h2>The two lines no test pins</h2>
+<p class="pclbl">set_serving_shards, as pseudocode (this PR)</p>
+<pre class="pc"><span class="who"># SingleController: a thread off its event loop, after every probe and before resume</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L875">set_serving_shards</a>(serving, quarantined, timeout_s):
+    calls = {s: leader(s).<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_worker_async.py#L882">set_dynamo_routed_async</a>(s in serving)            <span class="cm"># one call per shard</span>
+             for s in serving ^ routed}                                    <span class="cm"># whose wanted state changed</span>
+    <a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L920">ray.wait</a>(calls, timeout=timeout_s)                                     <span class="cm"># one wave, 2 s</span>
+    for shard, ref in calls:
+        workers_of_shard = <a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L924">workers[lead : lead + tp]</a>
+<span class="gap">        <a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L934">if answered and joining</a>: routed[shard] = leader</span>                    <span class="cm"># gap 1: test never has a join fail</span>
+        elif answered:                 left(shard)                         <span class="cm"># unregistered</span>
+        elif leaving and process_dead: left(shard)                         <span class="cm"># lease drops it</span>
+<span class="gap">        elif leaving and quarantined:  <a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L946-L950">ray.kill</a>(each of workers_of_shard)</span>  <span class="cm"># gap 2: test has tp = 1</span>
+        else:                          log; the next push asks again       <span class="cm"># a failed join lands here too</span></pre>
+<p class="pcref" style="font-size:12.5px;color:var(--dim)">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L875-L956"><code>VllmGeneration.set_serving_shards</code></a>.</p>
+<ul>
+<li><b>Gap 1.</b> Change <a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/nemo_rl/models/generation/vllm/vllm_generation.py#L934"><code>if failure is None and joining:</code></a> to <code>if joining:</code>. A restarted shard whose join timed out is then recorded as routed and never asked again. Fleet health counts it as serving; no frontend sends it requests; nothing logs an error. That is the bug the author's own review fixed as C1, coming back silently.</li>
+<li><b>Gap 2.</b> Kill only <code>shard_workers[0]</code>. With 2 or more workers per shard, the rest of a silent DEAD shard keep running. The test uses one worker per shard (<a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/tests/unit/models/generation/test_vllm_generation.py#L3792">L3792</a>), so it cannot tell.</li>
+</ul>
+<h2>The fix: extend the existing test — proposed, not in the PR</h2>
+<p class="where"><b>Where the fix lands: one test file.</b> <a href="https://github.com/NVIDIA-NeMo/RL/blob/e59936ef8ccf87caf370ba60e6bc00a07a40a42e/tests/unit/models/generation/test_vllm_generation.py#L3786-L3840"><code>test_vllm_generation.py</code></a>, the existing test. No production code changes: the code already does the right thing.</p>
+<p class="pclbl">The fix, as pseudocode (proposed; the real test passes at this head and fails under both changes above, run on CPU)</p>
+<pre class="pc"><span class="who"># tests/unit/models/generation/test_vllm_generation.py, the existing test</span>
+<span class="del">    leaders = 5 mocks; model_parallel_size = 1</span>
+<span class="add">    workers = 12 mocks; leaders = workers[::2]; model_parallel_size = 2</span>  <span class="cm"># tp = 2</span>
+<span class="add">    errors[shard 5] = GetTimeoutError()</span>                                  <span class="cm"># restarted shard 5&#x27;s join times out</span>
+    push(serving={0, 4, 5}, quarantined={1, 3})
+<span class="del">    assert killed == [leader 3]</span>
+<span class="add">    assert killed == workers[6:8]</span>                                        <span class="cm"># both workers of shard 3</span>
+<span class="add">    assert 5 not in routed</span>                                               <span class="cm"># a join that timed out is not recorded</span>
+    errors.clear(shards 2 and 5); push again
+<span class="add">    assert routed == {0, 4, 5}</span>                                           <span class="cm"># shard 5 joins once it answers</span></pre>
+
+<div class="hl">So what: the code handles every answer correctly today. But a later edit to either line, the kind a refactor makes, would bring back a silent "N shards serving, N−1 routed" state or leave a dead shard's workers running, and CI would stay green. The suggested test is a drop-in replacement for the existing one.</div>
+</div>
+</body>
+</html>
