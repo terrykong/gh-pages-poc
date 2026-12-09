@@ -45,6 +45,8 @@ svg .m{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
 svg .d{fill:var(--dim);font:11.5px -apple-system,sans-serif}
 svg .ok{fill:var(--green);fill-opacity:.25;stroke:var(--green);stroke-width:1.4}
 svg .no{fill:var(--red);fill-opacity:.22;stroke:var(--red);stroke-width:1.4}
+svg .blk{fill:var(--orange);fill-opacity:.15;stroke:var(--orange);stroke-width:1.4;stroke-dasharray:4 3}
+svg .blkt{fill:var(--orange);font:bold 12px -apple-system,sans-serif}
 svg .wait{fill:var(--dim);fill-opacity:.15;stroke:var(--dim);stroke-width:1.2}
 svg .okt{fill:var(--green);font:bold 12px -apple-system,sans-serif}
 svg .not{fill:var(--red);font:bold 12px -apple-system,sans-serif}
@@ -110,24 +112,28 @@ th{background:var(--surface2)}
 <rect x="14" y="10" width="16" height="12" class="ok"/><text x="36" y="21" class="d">trains this step</text>
 <rect x="150" y="10" width="16" height="12" class="no"/><text x="172" y="21" class="d">thrown away, prompt regenerated</text>
 <rect x="390" y="10" width="16" height="12" class="wait"/><text x="412" y="21" class="d">waits for a later step</text>
+<rect x="566" y="10" width="16" height="12" class="blk"/><text x="588" y="21" class="d">not finished yet</text>
 
 <!-- lane 1 in_order -->
 <rect x="10" y="36" width="920" height="170" rx="10" class="lane"/>
 <text x="24" y="58" class="tb">in_order (default)</text>
 <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L923-L948"><text x="170" y="58">InOrderSampler.select</text></a>
-<text x="24" y="80" class="d">Each group carries the step it was dispatched for. Step 7 takes only groups stamped 7, in any order they finished.</text>
-<rect x="24" y="96" width="196" height="46" rx="6" class="ok"/><text x="34" y="116" class="m">A · start 6 · ready 7</text><text x="34" y="133" class="d">stamped 7 → trains, lag 1</text>
-<rect x="232" y="96" width="196" height="46" rx="6" class="ok"/><text x="242" y="116" class="m">C · start 6 · ready 7</text><text x="242" y="133" class="d">stamped 7 → trains, lag 1</text>
-<rect x="440" y="96" width="196" height="46" rx="6" class="wait"/><text x="450" y="116" class="m">D · start 7 · ready 7</text><text x="450" y="133" class="d">stamped 8 → waits a step</text>
-<text x="24" y="168" class="t">A group can start at most 1 version early (the lookahead), so the lag stays small.</text>
-<text x="24" y="188" class="t">The step waits for <b>its own</b> 2 groups, even when another group finished first.</text>
+<text x="24" y="80" class="d">Each group carries the step it was made for. Step 7 takes only groups stamped 7. Finish order here: A first, then D, then C.</text>
+<rect x="24" y="92" width="210" height="50" rx="6" class="ok"/><text x="34" y="111" class="m">A · for step 7 · start 6</text><text x="34" y="129" class="okt">finished 1st → ready</text>
+<rect x="246" y="92" width="210" height="50" rx="6" class="wait"/><text x="256" y="111" class="m">D · for step 8 · start 7</text><text x="256" y="129" class="d">finished 2nd → ready</text>
+<rect x="468" y="92" width="210" height="50" rx="6" class="blk"/><text x="478" y="111" class="m">C · for step 7 · start 6</text><text x="478" y="129" class="blkt">still generating</text>
+<text x="694" y="111" class="t">Step 7 needs 2 groups:</text><text x="694" y="129" class="t">A and C. It <tspan class="blkt">waits for C</tspan>,</text>
+<text x="694" y="147" class="t">even though D is ready.</text>
+<text x="24" y="170" class="t">When C finishes, step 7 trains A + C (lag 1 each). D trains at step 8.</text>
+<text x="24" y="190" class="t">A group can start at most 1 version early (the lookahead), so the lag stays small. The cost: one slow group holds up its step.</text>
 
 <!-- lane 2 queue_recycle -->
 <rect x="10" y="218" width="920" height="244" rx="10" class="lane"/>
 <text x="24" y="240" class="tb">queue_recycle (new, opt-in)</text>
 <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L614-L648"><text x="232" y="240">QueueRecycleSampler._drain</text></a>
-<text x="24" y="262" class="d">Finished groups wait in finish order. During step 7 it picks step 8's batch: age = 7 − start; age &lt; 4 keeps the group, age ≥ 4 recycles it.</text>
-<text x="24" y="284" class="m">FIFO head →</text>
+<text x="24" y="262" class="d">Finished groups wait in finish order. While step 7 trains, it picks step 8's batch from the front of the line.</text>
+<text x="560" y="240" class="d">age = 7 − start; keep if age &lt; 4, else recycle</text>
+<text x="24" y="296" class="m">front →</text>
 <rect x="110" y="272" width="186" height="58" rx="6" class="ok"/><text x="120" y="291" class="m">P · start 4 · ready 5</text><text x="120" y="307" class="okt">age 3 &lt; 4 → keep</text><text x="120" y="322" class="d">trains at 8, lag 4</text>
 <rect x="306" y="272" width="186" height="58" rx="6" class="no"/><text x="316" y="291" class="m">Q · start 2 · ready 6</text><text x="316" y="307" class="not">age 5 ≥ 4 → recycle</text><text x="316" y="322" class="d">rows deleted</text>
 <rect x="502" y="272" width="186" height="58" rx="6" class="ok"/><text x="512" y="291" class="m">R · start 7 · ready 7</text><text x="512" y="307" class="okt">age 0 → keep</text><text x="512" y="322" class="d">trains at 8, lag 1</text>
@@ -137,7 +143,7 @@ th{background:var(--surface2)}
 <text x="160" y="408" class="d">goes to the front of the generation line</text>
 <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/replay_buffer.py#L1349-L1360"><text x="420" y="408">recycle_queue_group</text></a>
 <text x="24" y="432" class="t">The check uses version 7, but training happens at 8. So a kept group can train at lag = bound (P: 4).</text>
-<text x="24" y="452" class="t">No limit on how many times one prompt is recycled. No stamp, so a step never waits for a slow group.</text>
+<text x="24" y="452" class="t">No stamp, so a step never waits for a slow group. But no limit on how many times one prompt is recycled.</text>
 </svg>
 
 <h2>The same thing as pseudocode</h2>
