@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5599 — how queue_recycle picks a training batch, next to in_order</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922;--purple:#bc8cff}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700;--purple:#8250df}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:32px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 16px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);
+  border:1px solid var(--border);color:var(--text);border-radius:20px;padding:6px 12px;
+  font:13px/1 ui-monospace,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 20px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}
+.verdict.good{color:var(--green)}
+.verdict.open{color:var(--orange)}
+.bg{border-left:4px solid var(--accent);background:var(--surface);padding:8px 14px;margin:0 0 16px;font-size:14px}
+.warn{border-left:3px solid var(--orange);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;
+  width:max-content;max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);
+  border:1px solid var(--border);border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;
+  font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .lane{fill:none;stroke:var(--border);stroke-width:1.2;stroke-dasharray:5 4}
+svg .t{fill:var(--text);font:12.5px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13.5px -apple-system,sans-serif}
+svg .m{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .d{fill:var(--dim);font:11.5px -apple-system,sans-serif}
+svg .ok{fill:var(--green);fill-opacity:.25;stroke:var(--green);stroke-width:1.4}
+svg .no{fill:var(--red);fill-opacity:.22;stroke:var(--red);stroke-width:1.4}
+svg .wait{fill:var(--dim);fill-opacity:.15;stroke:var(--dim);stroke-width:1.2}
+svg .okt{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .not{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .arr{stroke:var(--dim);stroke-width:1.5;fill:none;marker-end:url(#ah)}
+svg .arrr{stroke:var(--red);stroke-width:1.6;fill:none;marker-end:url(#ahr);stroke-dasharray:5 3}
+svg .seg1{fill:var(--orange);fill-opacity:.55}
+svg .seg2{fill:var(--purple);fill-opacity:.55}
+svg a text{text-decoration:underline;fill:var(--accent);font:11.5px ui-monospace,Menlo,monospace}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);
+  border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600}
+.pc .cm{color:var(--dim)}
+.pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+table{border-collapse:collapse;font-size:13.5px;margin:10px 0;width:100%}
+th,td{border:1px solid var(--border);padding:5px 9px;text-align:left;vertical-align:top}
+th{background:var(--surface2)}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>How the new <code>queue_recycle</code> sampler picks a training batch, next to the default <code>in_order</code></h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5599">PR #5599</a> · combines #4280 (staleness logging) and #4281 (FIFO prompt recycling) · all links pinned to head <code>ff67074b</code></p>
+
+<div class="status">
+<dl>
+  <dt>Before</dt>
+  <dd>Single-controller GRPO picks each step's prompt groups with a sampler such as <code>in_order</code>. Lag was logged only per response (<code>train/weight_version_lag_*</code>), so you could not tell whether a group got old while it was being generated or while it waited in the buffer.</dd>
+  <dt>This PR</dt>
+  <dd>Logs three lags per prompt group (total, before the queue, in the queue), overall and per category. Adds an opt-in <code>queue_recycle</code> sampler that trains finished groups in the order they finished, and sends a prompt back for regeneration when its group is too old.</dd>
+  <dt>Status</dt>
+  <dd><span class="verdict good">New and opt-in; no correctness bug found.</span> <code>in_order</code> stays the default. The review asks for a docs fix (the example should turn on importance-sampling correction) and for tests of the new safety checks.</dd>
+</dl>
+</div>
+
+<div class="bg"><b>Background.</b> In async GRPO, generation runs on its own workers while the trainer updates the policy. Each update raises the <b>policy version</b> by 1. A <b>prompt group</b> is the set of responses to one prompt. Its <b>lag</b> is the trainer's version when it trains on the group, minus the version that generated it. A large lag means off-policy data. The <b>sampler</b> decides which finished groups each training step uses. Dotted words have a short explanation: hover or tap them.</div>
+
+<p>Both samplers below start from the same finished groups. <code>in_order</code> stamps each dispatched batch with the step that must train it (<a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L923-L948"><code>InOrderSampler.select</code></a>), and limits how far generation runs ahead with <code>max_lookahead_versions</code>. <code>queue_recycle</code> has no stamp. It reads finished groups first-in, first-out and checks each one's age when it takes it (<a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L614-L648"><code>QueueRecycleSampler._drain</code></a>). A group that is too old is thrown away, and its prompt goes back to the front of the generation line (<a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/replay_buffer.py#L1349-L1360"><code>recycle_queue_group</code></a>). The next batch is picked while the current update is still running, so it trains one version later than the version it was checked at.</p>
+
+<h2>One step, both samplers, same groups</h2>
+<p>Settings: <b>2</b> groups per step, <code>in_order</code> lookahead <b>1</b> (the shipped default), <code>queue_recycle</code> bound <b>4</b>. The trainer is at version <b>7</b>. Each box shows a group as <code>name · start version · ready version</code>.</p>
+
+<svg viewBox="0 0 940 470" role="img" aria-label="in_order versus queue_recycle on the same four finished groups">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--dim)"/></marker>
+<marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--red)"/></marker>
+</defs>
+<!-- legend -->
+<rect x="14" y="10" width="16" height="12" class="ok"/><text x="36" y="21" class="d">trains this step</text>
+<rect x="150" y="10" width="16" height="12" class="no"/><text x="172" y="21" class="d">thrown away, prompt regenerated</text>
+<rect x="390" y="10" width="16" height="12" class="wait"/><text x="412" y="21" class="d">waits for a later step</text>
+
+<!-- lane 1 in_order -->
+<rect x="10" y="36" width="920" height="170" rx="10" class="lane"/>
+<text x="24" y="58" class="tb">in_order (default)</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L923-L948"><text x="170" y="58">InOrderSampler.select</text></a>
+<text x="24" y="80" class="d">Each group carries the step it was dispatched for. Step 7 takes only groups stamped 7, in any order they finished.</text>
+<rect x="24" y="96" width="196" height="46" rx="6" class="ok"/><text x="34" y="116" class="m">A · start 6 · ready 7</text><text x="34" y="133" class="d">stamped 7 → trains, lag 1</text>
+<rect x="232" y="96" width="196" height="46" rx="6" class="ok"/><text x="242" y="116" class="m">C · start 6 · ready 7</text><text x="242" y="133" class="d">stamped 7 → trains, lag 1</text>
+<rect x="440" y="96" width="196" height="46" rx="6" class="wait"/><text x="450" y="116" class="m">D · start 7 · ready 7</text><text x="450" y="133" class="d">stamped 8 → waits a step</text>
+<text x="24" y="168" class="t">A group can start at most 1 version early (the lookahead), so the lag stays small.</text>
+<text x="24" y="188" class="t">The step waits for <b>its own</b> 2 groups, even when another group finished first.</text>
+
+<!-- lane 2 queue_recycle -->
+<rect x="10" y="218" width="920" height="244" rx="10" class="lane"/>
+<text x="24" y="240" class="tb">queue_recycle (new, opt-in)</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L614-L648"><text x="232" y="240">QueueRecycleSampler._drain</text></a>
+<text x="24" y="262" class="d">Finished groups wait in finish order. During step 7 it picks step 8's batch: age = 7 − start; age &lt; 4 keeps the group, age ≥ 4 recycles it.</text>
+<text x="24" y="284" class="m">FIFO head →</text>
+<rect x="110" y="272" width="186" height="58" rx="6" class="ok"/><text x="120" y="291" class="m">P · start 4 · ready 5</text><text x="120" y="307" class="okt">age 3 &lt; 4 → keep</text><text x="120" y="322" class="d">trains at 8, lag 4</text>
+<rect x="306" y="272" width="186" height="58" rx="6" class="no"/><text x="316" y="291" class="m">Q · start 2 · ready 6</text><text x="316" y="307" class="not">age 5 ≥ 4 → recycle</text><text x="316" y="322" class="d">rows deleted</text>
+<rect x="502" y="272" width="186" height="58" rx="6" class="ok"/><text x="512" y="291" class="m">R · start 7 · ready 7</text><text x="512" y="307" class="okt">age 0 → keep</text><text x="512" y="322" class="d">trains at 8, lag 1</text>
+<rect x="698" y="272" width="186" height="58" rx="6" class="wait"/><text x="708" y="291" class="m">S · start 6 · ready 7</text><text x="708" y="307" class="d">batch already full (2)</text><text x="708" y="322" class="d">waits for step 9</text>
+<path d="M399,332 C399,380 240,388 150,392" class="arrr"/>
+<rect x="24" y="378" width="124" height="28" rx="6" class="box"/><text x="34" y="397" class="m">prompt of Q</text>
+<text x="160" y="408" class="d">goes to the front of the generation line</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/replay_buffer.py#L1349-L1360"><text x="420" y="408">recycle_queue_group</text></a>
+<text x="24" y="432" class="t">The check uses version 7, but training happens at 8. So a kept group can train at lag = bound (P: 4).</text>
+<text x="24" y="452" class="t">No limit on how many times one prompt is recycled. No stamp, so a step never waits for a slow group.</text>
+</svg>
+
+<h2>The same thing as pseudocode</h2>
+<p class="pclbl">in_order — what the trainer takes at step <i>v</i></p>
+<pre class="pc"><span class="who"># train pump, once per step</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L923">select</a>(v):
+    return [g for g in buffer if g.<a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L940">target_step == v</a> and g.ready]  <span class="cm"># waits until all N are ready</span>
+<span class="who"># rollout pump, before each dispatch</span>
+wait until <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L724-L726">dispatch_index &lt; v + lookahead</a>                 <span class="cm"># the gate limits staleness</span></pre>
+
+<p class="pclbl">queue_recycle — new code (green)</p>
+<pre class="pc"><span class="who"># train pump, step v (one async task picks step v+1 meanwhile)</span>
+<span class="add">batch = <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L577-L608">select</a>(v)</span>                                    <span class="cm"># the batch picked during step v-1</span>
+<span class="add"><a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/single_controller.py#L3337-L3344">start_prefetch</a>(dequeue=v, train=v+1)</span>         <span class="cm"># runs drain() as a background task</span>
+train(batch)
+<span class="add">await <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/single_controller.py#L3758-L3763">finish_prefetch</a>()</span>                         <span class="cm"># before the version goes to v+1</span>
+
+<span class="who"># the prefetch task</span>
+<span class="add">def <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L614">drain</a>(dequeue, train, n):</span>
+<span class="add">    while len(claimed(train)) &lt; n:</span>
+<span class="add">        g = fifo.head()</span>                             <span class="cm"># sleeps if nothing is finished yet</span>
+<span class="add">        if dequeue - g.start &gt;= bound:</span>              <span class="cm"># <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L610-L612">admits_dequeue_gap</a></span>
+<span class="add">            <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/replay_buffer.py#L1349">recycle</a>(g)</span>                          <span class="cm"># delete rows, prompt to the retry line</span>
+<span class="add">        else:</span>
+<span class="add">            <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/replay_buffer.py#L1362">claim</a>(g, train, dequeue)</span>              <span class="cm"># saved in checkpoints with both versions</span>
+
+<span class="who"># rollout pump: N workers, each loops forever</span>
+<span class="add">prompt = <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/single_controller.py#L1963-L1979">retry_line.pop()</a> or next(dataset)</span>         <span class="cm"># retries first; dataset cycles forever</span>
+<span class="add">generate_and_push(prompt)</span>                       <span class="cm"># waits for a FIFO slot inside commit</span></pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/staleness_sampler.py#L532-L686"><code>QueueRecycleSampler</code></a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/single_controller.py#L1937-L2045"><code>_queue_recycle_rollout_pump</code></a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/async_utils/replay_buffer.py#L1489-L1506"><code>TQReplayBuffer.commit</code></a>.</p>
+
+<h2>The new lag metrics, on group P</h2>
+<p>Every group now records the trainer's version at the moment it became <span class="tip" tabindex="0" data-tip="The replay buffer stamps ready_weight_version on each row when the group is committed (replay_buffer.py L1436-L1443).">ready</span>. That splits its lag in two. Each step logs one value per prompt group, pooled across all training chunks of that step (<a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/algorithms/single_controller.py#L338-L362"><code>_selected_group_staleness_metrics</code></a> → <a href="https://github.com/NVIDIA-NeMo/RL/blob/ff67074b349a44f2535149613bb500ddd85e1cc0/nemo_rl/experience/metric_utils.py#L71-L224"><code>calculate_staleness_metrics</code></a>).</p>
+
+<svg viewBox="0 0 940 112" role="img" aria-label="Group P lag split: start 4, ready 5, train 8">
+<line x1="60" y1="50" x2="880" y2="50" stroke="var(--border)" stroke-width="1.4"/>
+<rect x="160" y="38" width="160" height="24" class="seg1"/><rect x="320" y="38" width="480" height="24" class="seg2"/>
+<g class="m"><text x="152" y="30">4</text><text x="312" y="30">5</text><text x="792" y="30">8</text></g>
+<text x="120" y="84" class="d">start (generated)</text><text x="296" y="84" class="d">ready</text><text x="760" y="84" class="d">trained</text>
+<text x="190" y="104" class="m">pre_queue = 1</text><text x="480" y="104" class="m">in_queue = 3</text><text x="660" y="104" class="m">total = 4</text>
+</svg>
+<p>Keys: <code>staleness/{total,pre_queue,in_queue}/{mean,max,p50,p90,p99,…}</code>, and the same under <code>staleness/category/&lt;category&gt;/…</code>. Per-category group counts add up to the overall count. <code>async_rl.log_staleness_buckets: true</code> adds a count per lag (<code>count_0</code> … <code>count_ge_41</code>). <code>queue_recycle</code> also logs <code>train/queue_recycle/recycled_groups</code> (since the last step) and <code>pending_prompts</code> (waiting now).</p>
+
+<div class="warn" id="sowhat"><b>So what.</b> <code>queue_recycle</code> never waits for one slow group, but it always trains on data that is up to the bound old (8 by default), so it is never on-policy. Run it with <code>loss_fn.use_importance_sampling_correction: true</code>; the guide's example does not do that yet. It can also drop a slow prompt many times, which changes which prompts train. The author's 200-step comparison with <code>in_order</code> left reward parity unverified, so compare reward and response length on your own workload before switching.
+<!--CREF--></div>
+
+</div>
+</body>
+</html>
