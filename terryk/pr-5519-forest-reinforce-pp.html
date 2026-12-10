@@ -74,19 +74,13 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11.5px ui-monospace
 
 <h1>How Forest Reinforce++ counts a rollout split into several rows only once</h1>
 <p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5519">NVIDIA-NeMo/RL #5519</a> ·
-permalinks pin head <code>82aa51a</code></p>
+permalinks pin head <code>1494f32</code></p>
 
 <div class="status"><dl>
 <dt>Before</dt><dd>Forest training accepted only GRPO (and PPO with GAE). Reinforce++ with a baseline was rejected at startup.</dd>
 <dt>This PR</dt><dd>Lets Forest use the existing Reinforce++ estimator, with one reward per rollout and whitening weighted by each rollout's training tokens.</dd>
 <dt>Status</dt><dd><span class="verdict good">New feature, math checked.</span> The numbers below match the PR's own unit test. Convergence at this head is not shown yet (review C2).</dd>
 </dl></div>
-
-<nav class="chain">
-  <span class="here">1 · what Forest Reinforce++ does</span>
-  <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5519-inf-clamp.html">2 · the ±30 stand-in</a>
-</nav>
-<p class="chainnote">Two pages on this PR. This one: what the feature computes, next to the ordinary path.</p>
 
 <div class="bg"><b>Background.</b> In <span class="tip" tabindex="0" data-tip="token_capture.forest.enabled. A long agent conversation is stored as several training rows (segments) that share one reward.">Forest training</span>,
 one agent rollout can become several training rows. All its rows share one reward.
@@ -96,11 +90,11 @@ over all training tokens in the step. Dotted words have a short explanation: hov
 
 <p>The ordinary path treats every row as its own sample, so a rollout split into 3 rows would count 3 times in its group's mean.
 Forest instead works on one entry per rollout. It takes one reward per rollout, then
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/forest_utils/logical_advantage.py#L38-L52"><code>action_token_counts</code></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/forest_utils/logical_advantage.py#L38-L52"><code>action_token_counts</code></a>
 adds up the tokens that will train in all of that rollout's rows. The counts go to the existing estimator as
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/single_controller_utils/advantage_stage.py#L777-L784"><code>normalization_mask</code></a>,
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/single_controller_utils/advantage_stage.py#L777-L784"><code>normalization_mask</code></a>,
 so each rollout counts once in the baseline but weighs as much as its tokens in the whitening.
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/forest_utils/logical_advantage.py#L34-L36"><code>fanout</code></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/forest_utils/logical_advantage.py#L34-L36"><code>fanout</code></a>
 then copies each rollout's one advantage to all its rows.</p>
 
 <h2>The same 7 rows, two ways</h2>
@@ -151,35 +145,35 @@ then copies each rollout's one advantage to all its rows.</p>
   <text class="lbl" x="14" y="362">rows as samples:  −0.25×2, −0.25×1, −0.25×2, +0.75×1, −2.0×2 (masked row still counted), +1.0×2, +1.0×1</text>
   <text class="lbl" x="14" y="382">Forest:           −0.5×5, +0.5×1, +1.5×3      (b0 votes in b's mean, weight 0 here)</text>
   <text class="note" x="14" y="406">Red values differ between the two columns. In Forest, a0's three rows no longer pull its group mean toward 0.</text>
-  <a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/tests/unit/single_controller/test_logical_advantage.py#L1310"><text x="14" y="424">PR test with these exact rows: test_logical_advantage.py L1310</text></a>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/tests/unit/single_controller/test_logical_advantage.py#L1310"><text x="14" y="424">PR test with these exact rows: test_logical_advantage.py L1310</text></a>
 </svg>
 
 <p>Both paths use the same estimator class and the same math:
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/advantage_estimator.py#L359-L436"><code>ReinforcePlusPlusAdvantageEstimator.compute_advantage</code></a>.
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/advantage_estimator.py#L359-L436"><code>ReinforcePlusPlusAdvantageEstimator.compute_advantage</code></a>.
 They differ only in what goes in. The ordinary path passes one entry per row and a 0/1 token mask that, under <code>masked_reward_policy: include</code>,
-also counts loss-masked rows (<a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/single_controller_utils/advantage_stage.py#L816">L816</a>).
+also counts loss-masked rows (<a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/single_controller_utils/advantage_stage.py#L816">L816</a>).
 Forest passes one entry per rollout and a per-rollout token count that leaves masked rows out.
 Because Reinforce++ whitens over the whole step, the stage
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/single_controller_utils/config.py#L1822-L1838">requires the full step</a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/single_controller_utils/config.py#L1822-L1838">requires the full step</a>
 and never splits it across advantage workers.</p>
 
 <p class="pclbl">Forest owner path, after this PR</p>
 <pre class="pc"><span class="who"># advantage stage, one call per step</span>
 rows = owner_batch.representative_rows                         <span class="cm"># one row per rollout</span>
 <span class="add">if estimator is ReinforcePlusPlus:</span>
-<span class="add">    counts = <a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/forest_utils/logical_advantage.py#L38-L52">action_token_counts</a>(mask[:, 1:])</span>          <span class="cm"># [rollouts]: training tokens over all rows</span>
-adv = estimator.<a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/single_controller_utils/advantage_stage.py#L785-L790">compute_advantage</a>(group_ids, rewards[rows],
+<span class="add">    counts = <a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/forest_utils/logical_advantage.py#L38-L52">action_token_counts</a>(mask[:, 1:])</span>          <span class="cm"># [rollouts]: training tokens over all rows</span>
+adv = estimator.<a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/single_controller_utils/advantage_stage.py#L785-L790">compute_advantage</a>(group_ids, rewards[rows],
         valid_mask=owner_participation,                        <span class="cm"># who votes in the group mean</span>
 <span class="add">        normalization_mask=counts)</span>                             <span class="cm"># how much each rollout weighs in whitening</span>
-advantages = owner_batch.<a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/forest_utils/logical_advantage.py#L34-L36">fanout</a>(adv)                        <span class="cm"># copy to every row of the rollout</span></pre>
-<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/single_controller_utils/advantage_stage.py#L477"><code>AdvantageComputer.run</code></a>,
-config guard <a href="https://github.com/NVIDIA-NeMo/RL/blob/82aa51ac89bb7d006e65d5b734466bb3827a7056/nemo_rl/algorithms/single_controller_utils/config.py#L1114-L1172"><code>validate_forest_objective</code></a>
+advantages = owner_batch.<a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/forest_utils/logical_advantage.py#L34-L36">fanout</a>(adv)                        <span class="cm"># copy to every row of the rollout</span></pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/single_controller_utils/advantage_stage.py#L477"><code>AdvantageComputer.run</code></a>,
+config guard <a href="https://github.com/NVIDIA-NeMo/RL/blob/1494f32b90f327e9129bfb013d582427df3f84a7/nemo_rl/algorithms/single_controller_utils/config.py#L1114-L1172"><code>validate_forest_objective</code></a>
 (requires <code>minus_baseline</code>, <code>include</code>, <code>seq-mask-tis</code>, <code>force_on_policy_ratio</code>).</p>
 
 <div class="hl"><b>So what.</b> The design is sound: it reuses the one Reinforce++ implementation, counts each rollout once in its
 group's baseline, and weights whitening by real training tokens. Every new config guard and the token weighting are
-covered by tests that fail when broken. Two things are still missing: a training curve at this head (C2), and a fix for the one
-change in this PR that reaches non-Forest runs, the ±30 stand-in (page 2, C1).
+covered by tests that fail when broken. The PR no longer changes the shared loss, so non-Forest runs are untouched.
+One thing is still missing: a training curve at this head comparing Forest Reinforce++ with Forest GRPO (C2).
 <p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5519">review comment C2: convergence evidence</a></p></div>
 
 </div>
