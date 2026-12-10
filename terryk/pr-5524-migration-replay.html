@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5524 — a Gym call moved by Dynamo's migration gets its sent pieces as prompt</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 12px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,Menlo,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 14px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.good{color:var(--green)}.verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;
+  background:var(--surface);text-decoration:none;color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.bg{border-left:3px solid var(--accent);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px;border-radius:0 8px 8px 0}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .panel{fill:var(--surface);stroke:var(--border);stroke-width:1.2}
+svg .t{fill:var(--text);font:12px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .d{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .num{fill:var(--accent);font:bold 15px -apple-system,sans-serif}
+svg .cp{fill:var(--accent);opacity:.35;stroke:var(--accent)}
+svg .cg{fill:var(--green);opacity:.45;stroke:var(--green)}
+svg .cn{fill:var(--orange);opacity:.45;stroke:var(--orange)}
+svg .cx{fill:none;stroke:var(--red);stroke-width:2}
+svg .ct{fill:var(--text);font:10.5px ui-monospace,Menlo,monospace}
+svg .badt{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .arr{stroke:var(--dim);stroke-width:1.4;fill:none;marker-end:url(#ah)}
+svg a text{text-decoration:underline;fill:var(--accent)}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600}.pc .del{color:var(--red);text-decoration:line-through}
+.pc .cm{color:var(--dim)}.pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:10px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>When Dynamo moves a Gym call to another engine, the pieces it already sent become prompt</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5524">NVIDIA-NeMo/RL #5524</a> ·
+permalinks at head <a href="https://github.com/NVIDIA-NeMo/RL/tree/19cc6d55e4857e4d5ae9367a6acb221f937683e1"><code>19cc6d5</code></a> ·
+Dynamo <a href="https://github.com/ai-dynamo/dynamo/tree/7a70a51372a11cf94e9146b9b3e3a6c241759d45"><code>7a70a51</code></a> (1.8.0.dev20261117)</p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>The engine sent no tokens until a call ended. If Dynamo moved a call to another engine, the call simply ran again from its prompt.</dd>
+<dt>This PR</dt><dd>The engine now sends tokens while the call runs (<a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5524-router-books.html">page 1</a>). Dynamo's migration adds those tokens to the prompt it re-sends.</dd>
+<dt>Status</dt><dd><span class="verdict open">Open, not fixed in this PR.</span> Only when request migration is turned on (off by default). Asked in review comment C9.</dd>
+</dl></div>
+
+<nav class="chain">
+<a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5524-router-books.html">1 · why pieces</a>
+<span class="here">2 · the migration bug</span>
+</nav>
+<p class="chainnote">Two pages on this PR, one question each. This one: what goes wrong when a call moves.</p>
+
+<div class="bg"><b>Background.</b> Dynamo's frontend can
+<span class="tip" tabindex="0" data-tip="Off by default. A user turns it on with --migration-limit N in dynamo_cfg.frontend_args.extra_cli_args, or DYN_MIGRATION_LIMIT in extra_env. NeMo RL accepts both.">migrate</span>
+a call: when its engine dies mid-call, it sends the call to another engine. To let the new engine continue rather than start over, migration
+<a href="https://github.com/ai-dynamo/dynamo/blob/7a70a51372a11cf94e9146b9b3e3a6c241759d45/lib/llm/src/migration.rs#L916-L961">adds every token the old engine sent to the request's prompt</a>
+(<a href="https://github.com/ai-dynamo/dynamo/blob/7a70a51372a11cf94e9146b9b3e3a6c241759d45/lib/llm/src/migration.rs#L959">L959</a>).
+It is the first stage of the pipeline NeMo RL's chat engine sends through
+(<a href="https://github.com/ai-dynamo/dynamo/blob/7a70a51372a11cf94e9146b9b3e3a6c241759d45/lib/llm/src/entrypoint/input/common.rs#L484-L512"><code>build_preprocessed_pipeline</code></a>).
+Dotted words have a short explanation: hover or tap them.</div>
+
+<p>NeMo RL's engine does not continue a call. It takes the request's token ids as the call's prompt
+(<a href="https://github.com/NVIDIA-NeMo/RL/blob/19cc6d55e4857e4d5ae9367a6acb221f937683e1/nemo_rl/models/generation/dynamo/vllm/adapter.py#L350-L353">adapter.py L350-L353</a>), and the plan the frontend sends leaves the prompt out, "it rides as the call's token ids"
+(<a href="https://github.com/NVIDIA-NeMo/RL/blob/19cc6d55e4857e4d5ae9367a6acb221f937683e1/nemo_rl/models/generation/vllm/prompt_and_capture.py#L308-L321"><code>PreparedPrompt.to_json</code></a>).
+So the new engine cannot tell the real prompt from prompt plus sent tokens.
+The frontend then builds Gym's reply from its own prompt plus the new engine's output
+(<a href="https://github.com/NVIDIA-NeMo/RL/blob/19cc6d55e4857e4d5ae9367a6acb221f937683e1/nemo_rl/models/generation/dynamo/vllm/chat_engine.py#L448-L453">chat_engine.py L448-L453</a>).</p>
+
+<svg viewBox="0 0 940 300" role="img" aria-label="Four-panel storyboard of a migrated call">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--dim)"/></marker></defs>
+  <text class="d" x="14" y="16">Tiny example: a 3-token prompt, pieces every 4 tokens (the real interval is 256).</text>
+  <!-- legend -->
+  <rect class="cp" x="560" y="6" width="12" height="12"/><text class="d" x="576" y="16">prompt</text>
+  <rect class="cg" x="630" y="6" width="12" height="12"/><text class="d" x="646" y="16">sent by engine A</text>
+  <rect class="cn" x="748" y="6" width="12" height="12"/><text class="d" x="764" y="16">made by engine B</text>
+
+  <!-- panel 1 -->
+  <rect class="panel" x="10" y="28" width="222" height="262" rx="8"/>
+  <text class="num" x="22" y="50">1</text><text class="tb" x="40" y="50">Frontend plans the call</text>
+  <text class="t" x="22" y="76">prompt token ids (3):</text>
+  <rect class="cp" x="22" y="84" width="26" height="22"/><text class="ct" x="35" y="99" text-anchor="middle">1</text>
+  <rect class="cp" x="50" y="84" width="26" height="22"/><text class="ct" x="63" y="99" text-anchor="middle">3</text>
+  <rect class="cp" x="78" y="84" width="26" height="22"/><text class="ct" x="91" y="99" text-anchor="middle">4</text>
+  <text class="t" x="22" y="132">routed to engine A</text>
+  <text class="d" x="22" y="152">The plan keeps no copy of the</text>
+  <text class="d" x="22" y="166">prompt: it rides as token ids.</text>
+
+  <!-- panel 2 -->
+  <rect class="panel" x="242" y="28" width="222" height="262" rx="8"/>
+  <text class="num" x="254" y="50">2</text><text class="tb" x="272" y="50">Engine A sends pieces</text>
+  <text class="t" x="254" y="76">items: [10], then [11 12 13 14]</text>
+  <text class="t" x="254" y="100">migration adds them (5):</text>
+  <rect class="cp" x="254" y="108" width="22" height="22"/><text class="ct" x="265" y="123" text-anchor="middle">1</text>
+  <rect class="cp" x="277" y="108" width="22" height="22"/><text class="ct" x="288" y="123" text-anchor="middle">3</text>
+  <rect class="cp" x="300" y="108" width="22" height="22"/><text class="ct" x="311" y="123" text-anchor="middle">4</text>
+  <rect class="cg" x="323" y="108" width="22" height="22"/><text class="ct" x="334" y="123" text-anchor="middle">10</text>
+  <rect class="cg" x="346" y="108" width="22" height="22"/><text class="ct" x="357" y="123" text-anchor="middle">11</text>
+  <rect class="cg" x="369" y="108" width="22" height="22"/><text class="ct" x="380" y="123" text-anchor="middle">12</text>
+  <rect class="cg" x="392" y="108" width="22" height="22"/><text class="ct" x="403" y="123" text-anchor="middle">13</text>
+  <rect class="cg" x="415" y="108" width="22" height="22"/><text class="ct" x="426" y="123" text-anchor="middle">14</text>
+  <text class="badt" x="254" y="160">engine A dies</text>
+  <text class="d" x="254" y="180">Before this PR: no items yet,</text>
+  <text class="d" x="254" y="194">so the prompt stayed 3 tokens.</text>
+
+  <!-- panel 3 -->
+  <rect class="panel" x="474" y="28" width="222" height="262" rx="8"/>
+  <text class="num" x="486" y="50">3</text><text class="tb" x="504" y="50">Engine B gets 8 tokens</text>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/19cc6d55e4857e4d5ae9367a6acb221f937683e1/nemo_rl/models/generation/dynamo/vllm/adapter.py#L350-L353"><text x="486" y="76" style="font:11.5px ui-monospace,Menlo,monospace">prompt = request.token_ids</text></a>
+  <rect class="cp" x="486" y="84" width="22" height="22"/><text class="ct" x="497" y="99" text-anchor="middle">1</text>
+  <rect class="cp" x="509" y="84" width="22" height="22"/><text class="ct" x="520" y="99" text-anchor="middle">3</text>
+  <rect class="cp" x="532" y="84" width="22" height="22"/><text class="ct" x="543" y="99" text-anchor="middle">4</text>
+  <rect class="cg" x="555" y="84" width="22" height="22"/><text class="ct" x="566" y="99" text-anchor="middle">10</text>
+  <rect class="cg" x="578" y="84" width="22" height="22"/><text class="ct" x="589" y="99" text-anchor="middle">11</text>
+  <rect class="cg" x="601" y="84" width="22" height="22"/><text class="ct" x="612" y="99" text-anchor="middle">12</text>
+  <rect class="cg" x="624" y="84" width="22" height="22"/><text class="ct" x="635" y="99" text-anchor="middle">13</text>
+  <rect class="cg" x="647" y="84" width="22" height="22"/><text class="ct" x="658" y="99" text-anchor="middle">14</text>
+  <rect class="cx" x="553" y="82" width="118" height="26" rx="3"/>
+  <text class="t" x="486" y="132">generates the rest (2):</text>
+  <rect class="cn" x="486" y="140" width="22" height="22"/><text class="ct" x="497" y="155" text-anchor="middle">15</text>
+  <rect class="cn" x="509" y="140" width="22" height="22"/><text class="ct" x="520" y="155" text-anchor="middle">16</text>
+  <text class="d" x="486" y="190">Model output is now in the</text>
+  <text class="d" x="486" y="204">prompt (red box). No check.</text>
+
+  <!-- panel 4 -->
+  <rect class="panel" x="706" y="28" width="224" height="262" rx="8"/>
+  <text class="num" x="718" y="50">4</text><text class="tb" x="736" y="50">What Gym and training get</text>
+  <text class="t" x="718" y="76">reply = plan + B's output:</text>
+  <rect class="cn" x="718" y="84" width="22" height="22"/><text class="ct" x="729" y="99" text-anchor="middle">15</text>
+  <rect class="cn" x="741" y="84" width="22" height="22"/><text class="ct" x="752" y="99" text-anchor="middle">16</text>
+  <text class="badt" x="770" y="100">10–14 missing</text>
+  <text class="t" x="718" y="132">capture stages:</text>
+  <text class="ct" x="718" y="150">prompt [1 3 4 10 11 12 13 14]</text>
+  <text class="ct" x="718" y="166">generated [15 16]</text>
+  <text class="badt" x="718" y="190">tokens 10–14 staged as</text>
+  <text class="badt" x="718" y="206">prompt, not as output</text>
+  <text class="d" x="718" y="236">No error anywhere.</text>
+</svg>
+
+<h2>The fix: send the prompt's length, cut back to it <span style="font-weight:400;color:var(--dim)">(proposed, not in the PR)</span></h2>
+<p class="where"><b>Where the fix lands: RL only, one file.</b>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/19cc6d55e4857e4d5ae9367a6acb221f937683e1/nemo_rl/models/generation/vllm/prompt_and_capture.py#L308-L352"><code>prompt_and_capture.py</code></a>: <code>PreparedPrompt.to_json</code> and <code>from_json</code>.
+<b>No Dynamo change:</b> migration is doing its job; NeMo RL just has to ignore the tokens it added.</p>
+<p>Nothing below is implemented. With the fix, engine B gets the 3-token prompt and runs the call again from scratch, as before this PR, and migration keeps working.</p>
+<p class="pclbl">The fix, as pseudocode (proposed, not run)</p>
+<pre class="pc"><span class="who"># frontend: chat engine builds the plan</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/19cc6d55e4857e4d5ae9367a6acb221f937683e1/nemo_rl/models/generation/vllm/prompt_and_capture.py#L308">to_json</a>(plan):
+    return {splice, prefix_len, max_tokens, ...,
+<span class="add">            prompt_len: len(plan.prompt_token_ids)}</span>   <span class="cm"># 3 in the example</span>
+
+<span class="who"># engine: adapter rebuilds the plan from the request</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/19cc6d55e4857e4d5ae9367a6acb221f937683e1/nemo_rl/models/generation/vllm/prompt_and_capture.py#L324">from_json</a>(wire, prompt_token_ids):
+<span class="add">    prompt_token_ids = prompt_token_ids[:wire.prompt_len]</span>  <span class="cm"># drop what migration added: 8 → 3</span>
+    return PreparedPrompt(prompt_token_ids, ...)</pre>
+<p class="pcref">Plus one test: the same Gym call, with extra token ids appended to <code>request["token_ids"]</code>, gives the same prompt, reply and staged record as the plain call.</p>
+<p class="cref" id="cref-c9">🔴 C9 (review comment, link added once staged)</p>
+
+<div class="warn"><b>So what.</b> No shipped recipe turns migration on, so today's runs do not hit this. But NeMo RL accepts the setting, and a user who turns it on for fault tolerance gets wrong replies and wrong training data with no error.
+Forbidding migration would also stop it, but it would remove a feature that worked before this PR. Cutting the prompt back keeps it working.</div>
+
+</div>
+</body>
+</html>
