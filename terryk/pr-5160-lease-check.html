@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5160 — how decode learns its prefill KV was overwritten</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 14px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,Menlo,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 16px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;
+  background:var(--surface);text-decoration:none;color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.bg{border:1px dashed var(--border);border-radius:8px;padding:8px 14px;font-size:14px;margin:0 0 14px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .t{fill:var(--text);font:12px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .m{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .d{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .hdr{fill:var(--accent);font:bold 12.5px -apple-system,sans-serif}
+svg .ok{fill:var(--green);fill-opacity:.45;stroke:var(--green)}
+svg .bad{fill:var(--red);fill-opacity:.45;stroke:var(--red)}
+svg .gone{fill:var(--dim);fill-opacity:.2;stroke:var(--dim);stroke-dasharray:3 2}
+svg .rt{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .gt{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .ln{stroke:var(--border);stroke-width:1}
+svg .ar{stroke:var(--dim);stroke-width:1.4;fill:none;marker-end:url(#ah)}
+svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,Menlo,monospace}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600}.pc .cm{color:var(--dim)}.pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>How decode learns that the prefill KV it pulled was overwritten, before and after this patch</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5160">NVIDIA-NeMo/RL #5160</a> ·
+backport of <a href="https://github.com/vllm-project/vllm/pull/62065">vLLM #62065</a> (still open) for
+<a href="https://github.com/vllm-project/vllm/issues/61229">vLLM #61229</a> · links pinned to head <code>92c2c5b</code></p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>When a prefill lease runs out, the stock NIXL connector frees the KV blocks, even if decode is about to read them. Decode can then generate from another request's KV and nothing reports it.</dd>
+<dt>This PR</dt><dd>Adds an opt-in source patch that gives each prefill a number (a nonce) that decode checks after its read. A local addition then cancels the whole Slurm job on any failed check.</dd>
+<dt>Status</dt><dd><span class="verdict open">Open: in review.</span> The patch applies only to one custom vLLM 0.30 build; this repo pins vLLM 0.33.0. The review asks to keep the bundle with that build (C8), and finds that the job stop also fires on harmless events (<a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5160-stop-on-any-log.html">next page</a>).</dd>
+</dl></div>
+
+<nav class="chain">
+  <span class="here">1 · what the check does</span>
+  <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5160-stop-on-any-log.html">2 · why a harmless blip kills the job</a>
+</nav>
+<p class="chainnote">Two pages on this PR, one question each. This one: what the patch adds next to stock vLLM.</p>
+
+<div class="bg"><b>Background.</b> In disaggregated serving, a <b>prefill</b> engine (P) computes a prompt's KV cache, and a separate <b>decode</b> engine (D) pulls that KV over the network with <span class="tip" tabindex="0" data-tip="NVIDIA's transfer library. D issues a one-sided READ of P's memory; P's CPU does not take part in the copy.">NIXL READs</span> and then generates. P keeps the blocks only for a <span class="tip" tabindex="0" data-tip="kv_lease_duration, 30 s by default. D's heartbeats extend it. When it runs out, P frees the blocks for other requests.">lease</span>. Dotted words have a short explanation: hover or tap them.</div>
+
+<p>The READ copies whatever is in P's blocks when the bytes leave, so a READ that starts late (or a lease that ends early) brings back another request's KV. The patch adds an 8-byte <span class="tip" tabindex="0" data-tip="One int64 per lease in a DRAM tensor that P exports to D through NIXL, next to the KV blocks. ProducerLeaseSlots in lease_slots.py.">lease slot</span> per request. P writes a nonce there while it holds the blocks, and <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L214-L217">zeroes it before it frees them</a>. After D's block READs finish, D <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L228-L254">reads the slot</a>. If it still holds the nonce, the blocks were not reused during the read. The example below uses the PR's own test setup: a 30 s lease and a 36 s delay before decode reads.</p>
+
+<svg viewBox="0 0 940 430" role="img" aria-label="Timeline of one request, before and after the patch">
+<defs><marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--dim)"/></marker></defs>
+<text class="hdr" x="170" y="20">t = 0 s · prefill done</text>
+<text class="hdr" x="440" y="20">t = 30 s · lease runs out</text>
+<text class="hdr" x="710" y="20">t = 36 s · decode reads</text>
+<!-- lane 1 -->
+<rect class="box" x="10" y="32" width="920" height="175" rx="8"/>
+<text class="tb" x="22" y="56">Before</text><text class="d" x="22" y="72">stock NIXL</text><text class="d" x="22" y="86">connector</text>
+<text class="t" x="170" y="56">P holds request A's KV</text>
+<rect class="ok" x="170" y="66" width="48" height="30" rx="3"/><text class="m" x="180" y="86">A·7</text>
+<rect class="ok" x="222" y="66" width="48" height="30" rx="3"/><text class="m" x="232" y="86">A·8</text>
+<text class="d" x="170" y="114">blocks 7 and 8</text>
+<line class="ar" x1="290" y1="81" x2="425" y2="81"/>
+<text class="t" x="440" y="56">P frees 7, 8; request B gets them</text>
+<rect class="bad" x="440" y="66" width="48" height="30" rx="3"/><text class="m" x="450" y="86">B·7</text>
+<rect class="bad" x="492" y="66" width="48" height="30" rx="3"/><text class="m" x="502" y="86">B·8</text>
+<a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py"><text x="440" y="114">base_worker.py · lease reaper</text></a>
+<line class="ar" x1="560" y1="81" x2="695" y2="81"/>
+<text class="t" x="710" y="56">D reads 7, 8 → gets B's KV</text>
+<rect class="bad" x="710" y="66" width="48" height="30" rx="3"/><text class="m" x="720" y="86">B·7</text>
+<rect class="bad" x="762" y="66" width="48" height="30" rx="3"/><text class="m" x="772" y="86">B·8</text>
+<text class="rt" x="710" y="120">generates from the wrong KV</text>
+<text class="d" x="710" y="138">PR's two-node test: 64 non-finite</text>
+<text class="d" x="710" y="152">logprobs, no error raised</text>
+<text class="d" x="170" y="150">no nonce, no check: nothing tells D the blocks changed</text>
+<!-- lane 2 -->
+<rect class="box" x="10" y="220" width="920" height="200" rx="8"/>
+<text class="tb" x="22" y="244">After</text><text class="d" x="22" y="260">this patch</text>
+<text class="t" x="170" y="244">P holds A's KV + slot 3 = 41</text>
+<rect class="ok" x="170" y="254" width="48" height="30" rx="3"/><text class="m" x="180" y="274">A·7</text>
+<rect class="ok" x="222" y="254" width="48" height="30" rx="3"/><text class="m" x="232" y="274">A·8</text>
+<rect class="ok" x="290" y="254" width="70" height="30" rx="3"/><text class="m" x="298" y="274">slot3=41</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L634-L644"><text x="170" y="302">ProducerLeaseSlots.update</text></a>
+<line class="ar" x1="365" y1="269" x2="425" y2="269"/>
+<text class="t" x="440" y="244">P zeroes slot 3 first, then frees</text>
+<rect class="bad" x="440" y="254" width="48" height="30" rx="3"/><text class="m" x="450" y="274">B·7</text>
+<rect class="bad" x="492" y="254" width="48" height="30" rx="3"/><text class="m" x="502" y="274">B·8</text>
+<rect class="gone" x="560" y="254" width="70" height="30" rx="3"/><text class="m" x="568" y="274">slot3=0</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L214-L217"><text x="440" y="302">_reap_expired_send_leases</text></a>
+<text class="d" x="440" y="318">(this line also stops the job)</text>
+<line class="ar" x1="635" y1="269" x2="695" y2="269"/>
+<text class="t" x="710" y="244">D reads 7, 8, then slot 3</text>
+<rect class="bad" x="710" y="254" width="48" height="30" rx="3"/><text class="m" x="720" y="274">B·7</text>
+<rect class="bad" x="762" y="254" width="48" height="30" rx="3"/><text class="m" x="772" y="274">B·8</text>
+<rect class="gone" x="830" y="254" width="70" height="30" rx="3"/><text class="m" x="838" y="274">0 ≠ 41</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L228-L254"><text x="710" y="302">_verify_read_leases</text></a>
+<text class="gt" x="710" y="326">KV declined before any token</text>
+<text class="t" x="710" y="346">then, with the default stop_job:</text>
+<text class="t" x="710" y="362">log a node report, run</text>
+<text class="t" x="710" y="378"><tspan class="m">scancel &lt;job&gt;</tspan>, raise</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L436-L475"><text x="710" y="398">KVFailurePolicy.on_failure</text></a>
+<text class="d" x="170" y="350">green = A's own KV · red = another request's KV · gray dashed = zeroed slot</text>
+<text class="d" x="170" y="366">slot 3 and nonce 41 are example values; the real nonce is random</text>
+</svg>
+
+<h2>The same change as pseudocode</h2>
+<p class="pclbl">Decode, after its block READs finish (worker polling thread, each step)</p>
+<pre class="pc"><span class="who"># D: NixlBaseConnectorWorker.get_finished, runs every engine step</span>
+<span class="add">policy.<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L191">raise_pending_failure</a>()</span>            <span class="cm"># a failure queued by a callback stops the job here</span>
+done = <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L194">pop_done_transfers</a>()               <span class="cm"># block READs that finished: {A}</span>
+<span class="add">done = <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L228-L254">verify_read_leases</a>(done)</span>       <span class="cm"># READ P's slot 3 into a local cell; hold A back until it lands</span>
+<span class="add">  if cell != nonce:</span>                      <span class="cm"># 0 != 41</span>
+<span class="add">    <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L250">stop_on_kv_failure</a>(A)</span>                 <span class="cm"># stop_job: report, scancel, raise</span>
+<span class="add">    fail the KV load of A</span>                 <span class="cm"># fail_request: request-level fail/recompute only</span>
+return done                               <span class="cm"># only verified requests reach generation</span></pre>
+<p class="pclbl">Prefill, when a lease runs out (same thread on P)</p>
+<pre class="pc"><span class="who"># P: _reap_expired_send_leases</span>
+for A in expired:
+    log.warning("Releasing expired KV blocks")  <span class="cm"># stock behaviour</span>
+<span class="add">    <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L214">stop_on_kv_failure</a>(A)</span>                   <span class="cm"># local addition: P also stops the job</span>
+    free blocks 7, 8
+<span class="add">    <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L217">clear_lease_slot</a>(A)</span>                     <span class="cm"># slot 3 = 0, published before the blocks are reused</span></pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L733"><code>LeaseVerifier.step</code></a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L256-L276"><code>_stop_on_kv_failure</code></a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L376-L475"><code>KVFailurePolicy</code></a> (the job stop, not in upstream #62065).</p>
+
+<h2>How it is installed, and why that matters here</h2>
+<p>The change is a 1,345-line diff of seven vLLM files. <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/apply_vllm_nixl_lease_patch.py#L226-L244"><code>apply_vllm_nixl_lease_patch.py</code></a> applies it to an installed vLLM at image-build time, and only if every file's SHA-256 matches <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/manifest.json#L4">the one custom build it was written for</a> (<code>0.30.0+g116da885561b</code>, a commit that is not public). This repo pins <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/pyproject.toml#L194">vLLM 0.33.0</a>, and public 0.30.0 and 0.33.0 match none of the hashes. Nothing in the repo's image build calls the tool, so no build this repo makes can use the patch.</p>
+
+<div class="warn"><b>So what.</b> The lease check itself is the right fix for a real silent-corruption bug, and the source-hash guards are careful. But in this repo it is a manual step for one private build, and upstream #62065 is still open (its head has moved since the pinned commit). The review asks to keep the bundle with that build and get the fix into main through a vLLM bump (C8). Separately, the job stop added on top fires on more than a failed check: see <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5160-stop-on-any-log.html">page 2</a>.</div>
+<!--CREF-C8-->
+
+</div>
+</body>
+</html>

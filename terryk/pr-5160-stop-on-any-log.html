@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5160 — why one dropped notification cancels the whole Slurm job</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 14px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,Menlo,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 16px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;
+  background:var(--surface);text-decoration:none;color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.bg{border:1px dashed var(--border);border-radius:8px;padding:8px 14px;font-size:14px;margin:0 0 14px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .t{fill:var(--text);font:12px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .m{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .d{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .hdr{fill:var(--accent);font:bold 12.5px -apple-system,sans-serif}
+svg .ok{fill:var(--green);fill-opacity:.45;stroke:var(--green)}
+svg .bad{fill:var(--red);fill-opacity:.45;stroke:var(--red)}
+svg .gone{fill:var(--dim);fill-opacity:.2;stroke:var(--dim);stroke-dasharray:3 2}
+svg .rt{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .gt{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .ln{stroke:var(--border);stroke-width:1}
+svg .ar{stroke:var(--dim);stroke-width:1.4;fill:none;marker-end:url(#ah)}
+svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,Menlo,monospace}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600}.pc .cm{color:var(--dim)}.pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+<style>
+table.t{border-collapse:collapse;width:100%;font-size:13.5px;margin:10px 0}
+table.t th,table.t td{border:1px solid var(--border);padding:5px 8px;text-align:left;vertical-align:top}
+table.t th{background:var(--surface2);font-weight:600}
+.y{color:var(--red);font-weight:700}.n{color:var(--green);font-weight:700}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px}
+.pc .del{color:var(--red);text-decoration:line-through}
+svg .num{fill:var(--accent);font:bold 15px -apple-system,sans-serif}
+</style>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>Why one dropped “done” notification cancels the whole Slurm job</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5160">NVIDIA-NeMo/RL #5160</a> · links pinned to head <code>92c2c5b</code>; upstream vLLM callers at <a href="https://github.com/vllm-project/vllm/tree/v0.30.0">v0.30.0</a></p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>vLLM's NIXL connector logs a failed notification, a failed handle release or a failed background handshake through <code>_log_failure</code>, and keeps serving. The request's output is still correct.</dd>
+<dt>This PR</dt><dd>Adds a hook inside <code>_log_failure</code> that queues a job stop. With the default <code>stop_job</code>, the next poll runs <code>scancel</code> on the whole Slurm allocation.</dd>
+<dt>Status</dt><dd><span class="verdict open">Open: not fixed in this PR.</span> Raised in review comment C7, with a proposed fix below.</dd>
+</dl></div>
+
+<nav class="chain">
+  <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5160-lease-check.html">1 · what the check does</a>
+  <span class="here">2 · why a harmless blip kills the job</span>
+</nav>
+<p class="chainnote">Two pages on this PR, one question each. This one: which events stop the job.</p>
+
+<p>The patch adds a local job-stop policy on top of the lease check (<a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5160-lease-check.html">page 1</a>). To get failures out of vLLM's handshake callbacks, it puts one call into <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L80-L89"><code>_log_failure</code></a>, the connector's shared “something went wrong” logger. That call, <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L423-L426"><code>defer_failure</code></a>, queues a stop for <b>any</b> reason; it checks only that the action is <code>stop_job</code>. At the top of every poll, <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L191"><code>raise_pending_failure</code></a> takes it off the queue, and <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L436-L475"><code>on_failure</code></a> logs a report, runs <code>scancel</code> and raises. But <code>_log_failure</code> is also how vLLM logs events it recovers from.</p>
+
+<svg viewBox="0 0 940 270" role="img" aria-label="Four-step storyboard: a full prefix-cache hit, a failed notification, a queued stop, and a cancelled job">
+<defs><marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--dim)"/></marker></defs>
+<rect class="box" x="8" y="10" width="216" height="250" rx="8"/>
+<text class="num" x="20" y="34">1</text><text class="tb" x="38" y="34">Full prefix-cache hit</text>
+<text class="t" x="20" y="56">D already has request C's KV</text>
+<text class="t" x="20" y="72">locally: 0 blocks to pull.</text>
+<rect class="ok" x="20" y="86" width="40" height="26" rx="3"/><text class="m" x="27" y="104">C·2</text>
+<rect class="ok" x="64" y="86" width="40" height="26" rx="3"/><text class="m" x="71" y="104">C·5</text>
+<text class="d" x="20" y="130">D only has to tell P “done”</text>
+<text class="d" x="20" y="144">so P can free its copy.</text>
+<text class="gt" x="20" y="176">output will be correct</text>
+<line class="ar" x1="226" y1="135" x2="240" y2="135"/>
+<rect class="box" x="242" y="10" width="216" height="250" rx="8"/>
+<text class="num" x="254" y="34">2</text><text class="tb" x="272" y="34">One send fails</text>
+<text class="m" x="254" y="58">send_notif(P, "C:1")</text>
+<text class="rt" x="254" y="76">→ raises once (network blip)</text>
+<a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L436-L446"><text x="254" y="100">pull_worker.py#L436-L446</text></a>
+<text class="d" x="254" y="122">vLLM's own comment there:</text>
+<text class="d" x="254" y="136">“Report even on notification</text>
+<text class="d" x="254" y="150">failure: the KV is already local”</text>
+<text class="d" x="254" y="176">P frees its copy when the lease</text>
+<text class="d" x="254" y="190">runs out instead. Nothing breaks.</text>
+<line class="ar" x1="460" y1="135" x2="474" y2="135"/>
+<rect class="box" x="476" y="10" width="216" height="250" rx="8"/>
+<text class="num" x="488" y="34">3</text><text class="tb" x="506" y="34">Logged → stop queued</text>
+<text class="m" x="488" y="58">_log_failure(</text>
+<text class="m" x="488" y="74">  "notification_failed")</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L80-L89"><text x="488" y="98">patch#L80-L89</text></a>
+<text class="m" x="488" y="122">defer_failure(...)</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L423-L426"><text x="488" y="146">patch#L423-L426</text></a>
+<text class="rt" x="488" y="172">no check of the reason:</text>
+<text class="rt" x="488" y="188">every logged failure queued</text>
+<line class="ar" x1="694" y1="135" x2="708" y2="135"/>
+<rect class="box" x="710" y="10" width="222" height="250" rx="8"/>
+<text class="num" x="722" y="34">4</text><text class="tb" x="740" y="34">Next poll: job killed</text>
+<text class="m" x="722" y="58">raise_pending_failure()</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L191"><text x="722" y="80">patch#L191</text></a>
+<text class="m" x="722" y="104">on_failure → scancel</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L436-L475"><text x="722" y="126">patch#L436-L475</text></a>
+<text class="rt" x="722" y="152">whole Slurm allocation</text>
+<text class="rt" x="722" y="168">cancelled, every engine</text>
+<text class="d" x="722" y="194">C's output was correct;</text>
+<text class="d" x="722" y="208">the training run is gone</text>
+</svg>
+
+<p>Every <code>_log_failure</code> caller in vLLM v0.30.0, and what the patch does with it under the default <code>stop_job</code>. The patched private build is not public; the <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L250-L252">patch itself</a> calls the same <code>_send_pending_recv_notifs</code> helper.</p>
+<table class="t">
+<tr><th><code>failure_type</code></th><th>where (v0.30.0)</th><th>request's KV unusable?</th><th>stops job now</th><th>after the fix</th></tr>
+<tr><td>handshake_failed</td><td><a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L1205-L1215">base_worker.py</a></td><td>yes, the pull cannot start</td><td class="y">yes</td><td class="y">yes</td></tr>
+<tr><td>transfer_setup_failed / transfer_failed / transfer_exception</td><td><a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L546-L551">pull_worker.py</a>, <a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L2850-L2866">base_worker.py</a></td><td>yes</td><td class="y">yes</td><td class="y">yes</td></tr>
+<tr><td>notification_failed (full prefix hit)</td><td><a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L436-L446">pull_worker.py</a></td><td class="n">no, KV is local</td><td class="y">yes</td><td class="n">no</td></tr>
+<tr><td>notification_failed (after a read)</td><td><a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L2901-L2914">base_worker.py</a></td><td class="n">no, the read finished</td><td class="y">yes</td><td class="n">no</td></tr>
+<tr><td>transfer_release_failed</td><td><a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L2877-L2889">base_worker.py</a></td><td class="n">no, vLLM keeps the handle</td><td class="y">yes</td><td class="n">no</td></tr>
+<tr><td>handshake_setup_failed (background, no request)</td><td><a href="https://github.com/vllm-project/vllm/blob/ced6857afa0ea7b2e3f0846a62e1394e90f15607/vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L1174-L1180">base_worker.py</a></td><td class="n">no request yet</td><td class="y">yes</td><td class="n">no</td></tr>
+</table>
+<p>The PR's own <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/docs/guides/use-custom-vllm.md#L231">settings table</a> lists only transfer errors, lease expiry, missing lease metadata and failed nonce checks as stop triggers.</p>
+
+<h2>The fix, as pseudocode (proposed, not in the PR)</h2>
+<p class="where"><b>Where the fix lands: this PR only.</b> One condition in <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L80-L89"><code>_log_failure</code></a> in the bundled patch, plus regenerated <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/manifest.json">manifest hashes</a> and a unit test. <b>No upstream vLLM change:</b> upstream #62065 has no job stop at all.</p>
+<p class="pclbl">_log_failure, now (patch)</p>
+<pre class="pc"><span class="who"># any thread: the polling thread, or a handshake Future callback</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L76-L89">_log_failure</a>(failure_type, **context):
+    logger.error(...)                              <span class="cm"># stock vLLM</span>
+    policy.defer_failure(failure_type, context)    <span class="cm"># every type queues a job stop</span></pre>
+<p class="pclbl">_log_failure, after the fix</p>
+<pre class="pc"><span class="who"># any thread: the polling thread, or a handshake Future callback</span>
+<span class="add">_JOB_STOP_FAILURES = {"handshake_failed", "transfer_setup_failed",</span>
+<span class="add">                      "transfer_failed", "transfer_exception"}</span>  <span class="cm"># the request's KV is not usable</span>
+def _log_failure(failure_type, **context):
+    logger.error(...)
+<span class="add">    if failure_type in _JOB_STOP_FAILURES:</span>                <span class="cm"># notification / release failures: log only</span>
+        policy.defer_failure(failure_type, context)</pre>
+<p class="pcref">Test: a <code>notification_failed</code> or <code>transfer_release_failed</code> log queues no stop; a <code>handshake_failed</code> log does. Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L423-L434"><code>defer_failure</code> / <code>raise_pending_failure</code></a>.</p>
+<!--CREF-C7-->
+
+<div class="warn"><b>So what.</b> The default <code>stop_job</code> turns a short network blip on an already-finished handoff into a cancelled multi-node training job, with a report that blames the network. The lease check already stops the job directly when it finds real corruption (<a href="https://github.com/NVIDIA-NeMo/RL/blob/92c2c5b319ab19775541d930ae5d0e645227f186/tools/vllm_patches/nixl-lease-v0.30/lease-verification.patch#L240-L252">here</a>), so only failures that leave a request without usable KV should queue a stop.</div>
+
+</div>
+</body>
+</html>
