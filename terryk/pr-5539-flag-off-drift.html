@@ -172,7 +172,7 @@ RL permalinks pin the PR head <code>29668fa</code>; Megatron-LM links pin the ol
 <h2>Which of the 108 upstream commits matter for RL</h2>
 <table>
 <tr><th>Upstream change</th><th>Changes numbers by default?</th><th>Shipped RL recipes it reaches</th></tr>
-<tr><td><a href="https://github.com/NVIDIA/Megatron-LM/pull/8235">MLM #8235</a> generation logits fp32</td><td class="y">Yes</td><td>9 of 11 Megatron-generation recipes (the 2 batch-invariant ones keep bf16). On the 2 VLM recipes with importance sampling on, it changes the loss weights.</td></tr>
+<tr><td><a href="https://github.com/NVIDIA/Megatron-LM/pull/8235">MLM #8235</a> generation logits fp32</td><td class="y">Yes</td><td>9 of 11 Megatron-generation recipes (the 2 batch-invariant ones keep bf16; one MXFP8-rollouts recipe may also keep bf16, depending on which output layer it builds — not confirmed). On the 2 VLM recipes with importance sampling on, it changes the loss weights.</td></tr>
 <tr><td><a href="https://github.com/NVIDIA/Megatron-LM/pull/8463">MLM #8463</a> router replay per MLP chunk</td><td class="n">No</td><td>0 — needs <code>mlp_chunks_for_*</code> &gt; 1; RL never sets it</td></tr>
 <tr><td><a href="https://github.com/NVIDIA/Megatron-LM/pull/5127">MLM #5127</a> routing replay cache moved</td><td class="n">No</td><td>— code moved, method bodies unchanged</td></tr>
 <tr><td><a href="https://github.com/NVIDIA/Megatron-LM/pull/7798">MLM #7798</a> MXFP8 MoE train/gen parity</td><td class="n">No</td><td>0 — opt-in <code>moe_training_matches_inference</code>, unset in RL</td></tr>
@@ -183,11 +183,16 @@ RL permalinks pin the PR head <code>29668fa</code>; Megatron-LM links pin the ol
 <p class="pcref">Read from source at both pins; nothing above was run on a GPU. Checkpoints saved before the bump still load: no checkpoint-format or state-dict key changes were found.</p>
 
 <h2>What would settle it — proposed, not in the PR</h2>
-<p>Nothing below is implemented. The bump is needed (the Gigatoken adapter only exists at the new pin), so the ask is evidence, not a revert.</p>
-<p class="where"><b>Where it lands: the PR description, then RL config if the gap shows.</b> No Megatron-LM change needed: upstream's fp32 logits are the more precise choice; RL's job is to make training match.</p>
+<p>Nothing below is implemented. The bump is needed (the Gigatoken adapter only exists at the new pin), and Megatron-LM has no setting to keep generation logits in bf16 other than batch-invariant mode. So the fix is on the RL side, in this PR. The bump swaps which setting is safe:</p>
+<table>
+<tr><th><code>policy.megatron_cfg.fp32_lm_head</code></th><th>Old Megatron-LM pin</th><th>New pin (this PR)</th></tr>
+<tr><td><code>false</code> — every shipped Megatron-generation recipe</td><td>training bf16, generation bf16: <b style="color:var(--green)">match</b></td><td>training bf16, generation fp32: <b style="color:var(--red)">mismatch</b></td></tr>
+<tr><td><code>true</code></td><td>training fp32, generation cast to bf16: <b style="color:var(--red)">mismatch</b></td><td>training fp32, generation fp32: <b style="color:var(--green)">match</b></td></tr>
+</table>
+<p class="where"><b>Where the fix lands: RL only.</b> <a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/nemo_rl/models/policy/utils.py#L284-L360"><code>validate_fp32_lm_head_config</code></a>, the affected recipes under <code>examples/configs/recipes</code>, and a unit test. <b>No Megatron-LM change:</b> fp32 generation logits are the more precise choice; RL makes training match.</p>
 <ol>
-<li><b>Measure it.</b> At head, flag off, run one default-precision Megatron-generation recipe (for example <code>grpo-llama3.2-1b-instruct-1n8g-megatron_generation</code>) and one Nano v3 Megatron-generation nightly. Post <code>token_mult_prob_error</code> next to main, plus green L1 and the native-Megatron nightlies.</li>
-<li><b>If the gap grows,</b> turn on <code>fp32_lm_head</code> for training on those recipes, and extend the existing check to the Megatron backend so the two sides can't drift apart again:</li>
+<li><b>Make training match.</b> Set <code>fp32_lm_head: true</code> on the Megatron-generation recipes that are not batch-invariant. A recipe that uses <code>use_fused_linear_logprobs</code> has to <a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/nemo_rl/models/policy/utils.py#L301-L309">pick one</a> of the two.</li>
+<li><b>Stop it from drifting again.</b> Extend the existing check to the Megatron generation backend, with a unit test for both cases:</li>
 </ol>
 <p class="pclbl">The check, after (proposed, not run)</p>
 <pre class="pc"><span class="who"># driver, at config validation</span>
@@ -196,12 +201,12 @@ def <a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f8
 <span class="del">    if generation.backend != "vllm": return</span>          <span class="cm"># today: Megatron generation is never checked</span>
 <span class="add">    if generation.backend == "megatron":</span>
 <span class="add">        gen_fp32 = not batch_invariant_mode</span>            <span class="cm"># what MLM 37cb4f2 does on its own</span>
-<span class="add">        require(train_fp32 == gen_fp32)</span>               <span class="cm"># same rule as for vLLM</span>
+<span class="add">        require(train_fp32 == gen_fp32)</span>               <span class="cm"># same rule as for vLLM; true is needed now</span>
     if generation.backend == "vllm":
         require(train_fp32 == vllm_cfg.fp32_lm_head)    <span class="cm"># unchanged</span></pre>
 <p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/nemo_rl/models/policy/utils.py#L284-L360"><code>validate_fp32_lm_head_config</code></a>, <a href="https://github.com/NVIDIA/Megatron-LM/blob/37cb4f261f103a7c882b5e310082fd0b7dbb226f/megatron/core/inference/utils.py#L62-L76"><code>lm_head_can_emit</code> gate</a>.</p>
 
-<div class="warn"><b>So what.</b> Merging this PR changes every native Megatron-generation run, even if nobody turns Gigatoken on. On the default config, generation and training stop rounding the same way. The train/generation gap is likely to grow, and on the 2 VLM recipes with importance sampling the loss itself changes. A 4-step smoke run cannot show that. One <code>token_mult_prob_error</code> curve at head next to main can.</div>
+<div class="warn"><b>So what.</b> Merging this PR changes every native Megatron-generation run, even if nobody turns Gigatoken on. On the default config, generation and training stop rounding the same way. The train/generation gap is likely to grow, and on the 2 VLM recipes with importance sampling the loss itself changes. A 4-step smoke run cannot show that. Turning on <code>fp32_lm_head</code> for training puts both sides back on the same numbers. One <code>token_mult_prob_error</code> curve at head next to main then shows the fix works.</div>
 
 </div>
 </body>
