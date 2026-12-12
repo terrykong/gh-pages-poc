@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5539 — why a Gigatoken PR can change training with Gigatoken off</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 14px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,Menlo,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 16px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700} .verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;
+  background:var(--surface);color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2);text-decoration:none}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.bg{border-left:3px solid var(--dim);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px;border-radius:0 8px 8px 0}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:18px 0;border-radius:0 8px 8px 0}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:8px 0}
+th,td{border:1px solid var(--border);padding:5px 8px;text-align:left;vertical-align:top}
+th{background:var(--surface2);font-weight:600}
+td.y{color:var(--red);font-weight:700} td.n{color:var(--dim)} td.m{color:var(--orange);font-weight:700}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600} .pc .del{color:var(--red);text-decoration:line-through}
+.pc .cm{color:var(--dim)} .pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .t{fill:var(--text);font:13px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13.5px -apple-system,sans-serif}
+svg .m{fill:var(--text);font:12px ui-monospace,Menlo,monospace}
+svg .d{fill:var(--dim);font:11.5px -apple-system,sans-serif}
+svg .hdr{fill:var(--accent);font:bold 14px -apple-system,sans-serif}
+svg .cell{stroke:var(--border);stroke-width:1}
+svg .c32{fill:var(--accent);fill-opacity:.28}
+svg .c16{fill:var(--dim);fill-opacity:.25}
+svg .ok{fill:var(--green);font:bold 13px -apple-system,sans-serif}
+svg .bad{fill:var(--red);font:bold 13px -apple-system,sans-serif}
+svg .arr{stroke:var(--dim);stroke-width:1.4;fill:none;marker-end:url(#ah)}
+svg .rnd{stroke:var(--orange);stroke-width:1.6;fill:none;stroke-dasharray:4 3;marker-end:url(#ah2)}
+svg .ro{fill:var(--orange);font:bold 11.5px -apple-system,sans-serif}
+svg a text{text-decoration:underline;fill:var(--accent)}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>Why this Gigatoken PR can change training results even with Gigatoken turned off</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5539">NVIDIA-NeMo/RL #5539</a> ·
+RL permalinks pin the PR head <code>29668fa</code>; Megatron-LM links pin the old pin <code>e0a4bfe</code> and the new pin <code>37cb4f2</code>.</p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>Megatron training and native Megatron generation both rounded the model's output scores (<span class="tip" tabindex="0" data-tip="The raw score the model gives each vocabulary token before softmax. Softmax turns them into probabilities.">logits</span>) to bf16 before turning them into log-probabilities. Both sides saw the same rounded numbers.</dd>
+<dt>This PR</dt><dd>To get the Gigatoken adapter, it moves Megatron-Bridge 43 commits and Megatron-LM 65 commits forward. One of those commits, <a href="https://github.com/NVIDIA/Megatron-LM/pull/8235">Megatron-LM #8235</a>, makes generation keep its logits in fp32. Training still rounds to bf16.</dd>
+<dt>Status</dt><dd><span class="verdict open">Open — not addressed in this PR.</span> It applies with <code>use_gigatoken: false</code>, on 9 of the 11 shipped Megatron-generation recipes. The only run behind the bump is a 4-step smoke test. Raised in review comment C9.</dd>
+</dl></div>
+
+<nav class="chain">
+  <span class="here">1 · flag-off drift</span>
+  <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5539-where-gigatoken-runs.html">2 · where Gigatoken runs</a>
+</nav>
+<p class="chainnote">Two pages on this PR. This one: what changes for runs that never turn Gigatoken on.</p>
+
+<div class="bg">In GRPO, the trainer compares two log-probabilities for every generated token. One comes from the generation engine when it sampled the token. The other comes from the trainer's own forward pass. RL logs the difference as <span class="tip" tabindex="0" data-tip="A training metric: how far the generation engine's token probabilities are from the trainer's for the same tokens. Lower is better; a jump usually means the two sides disagree on the model.">token_mult_prob_error</span>, and with <span class="tip" tabindex="0" data-tip="policy.loss_fn.use_importance_sampling_correction: re-weights each token by trainer-probability / generation-probability inside the loss.">importance-sampling correction</span> on, the ratio goes straight into the loss. The two sides only agree if they compute the same numbers. Dotted words have a short explanation: hover or tap them.</div>
+
+<h2>One toy token, before and after the bump</h2>
+
+<svg viewBox="0 0 960 400" role="img" aria-label="Before the bump both sides round logits to bf16 and agree; after it generation keeps fp32 and they differ by 0.0296">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--dim)"/></marker>
+<marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--orange)"/></marker>
+</defs>
+<text class="d" x="14" y="20">Same weights, same prompt. The model's raw fp32 scores for the next token over a 3-word vocabulary (A, B, C): [20.03, 19.97, 10.0]</text>
+<!-- column headers -->
+<text class="hdr" x="14" y="50">Before the bump (old pin)</text>
+<text class="hdr" x="494" y="50">After the bump (this PR)</text>
+<!-- BEFORE -->
+<g>
+<rect class="box" x="14" y="62" width="452" height="128" rx="8"/>
+<text class="tb" x="26" y="84">Training forward</text>
+<text class="d" x="26" y="101">LM head writes bf16 (fp32_lm_head: false)</text>
+<rect class="cell c16" x="26" y="112" width="66" height="26"/><text class="m" x="33" y="130">20.0</text>
+<rect class="cell c16" x="92" y="112" width="66" height="26"/><text class="m" x="99" y="130">20.0</text>
+<rect class="cell c16" x="158" y="112" width="66" height="26"/><text class="m" x="165" y="130">10.0</text>
+<path class="arr" d="M232,125 H262"/>
+<text class="m" x="268" y="130">log p(A) = −0.6932</text>
+<text class="d" x="26" y="160">3 logits, bf16: 20.03 and 19.97 both round to 20.0</text>
+<text class="d" x="26" y="177">(near 20, bf16 values are 0.125 apart)</text>
+</g>
+<g>
+<rect class="box" x="14" y="200" width="452" height="128" rx="8"/>
+<text class="tb" x="26" y="222">Native Megatron generation</text>
+<a href="https://github.com/NVIDIA/Megatron-LM/blob/e0a4bfed7f1e233b857187ceff0104645858d7d1/megatron/core/inference/model_inference_wrappers/abstract_model_inference_wrapper.py#L333-L334"><text class="d" x="26" y="239">logits.to(params_dtype) → bf16</text></a>
+<rect class="cell c16" x="26" y="250" width="66" height="26"/><text class="m" x="33" y="268">20.0</text>
+<rect class="cell c16" x="92" y="250" width="66" height="26"/><text class="m" x="99" y="268">20.0</text>
+<rect class="cell c16" x="158" y="250" width="66" height="26"/><text class="m" x="165" y="268">10.0</text>
+<path class="arr" d="M232,263 H262"/>
+<text class="m" x="268" y="268">log p(A) = −0.6932</text>
+<text class="d" x="26" y="298">Same rounding as training</text>
+</g>
+<text class="ok" x="14" y="356">Gap = 0.0000 nats: both sides agree</text>
+<!-- AFTER -->
+<g>
+<rect class="box" x="494" y="62" width="452" height="128" rx="8"/>
+<text class="tb" x="506" y="84">Training forward (unchanged)</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/nemo_rl/models/megatron/setup.py#L1760-L1768"><text class="d" x="506" y="101">fp32 only if fp32_lm_head: true (no shipped recipe sets it)</text></a>
+<rect class="cell c16" x="506" y="112" width="66" height="26"/><text class="m" x="513" y="130">20.0</text>
+<rect class="cell c16" x="572" y="112" width="66" height="26"/><text class="m" x="579" y="130">20.0</text>
+<rect class="cell c16" x="638" y="112" width="66" height="26"/><text class="m" x="645" y="130">10.0</text>
+<path class="arr" d="M712,125 H742"/>
+<text class="m" x="748" y="130">log p(A) = −0.6932</text>
+<text class="d" x="506" y="160">3 logits, bf16 (same as before)</text>
+</g>
+<g>
+<rect class="box" x="494" y="200" width="452" height="128" rx="8" style="stroke:var(--red)"/>
+<text class="tb" x="506" y="222">Native Megatron generation</text>
+<a href="https://github.com/NVIDIA/Megatron-LM/blob/37cb4f261f103a7c882b5e310082fd0b7dbb226f/megatron/core/models/gpt/gpt_model.py#L871-L882"><text class="d" x="506" y="239">emit_fp32 → output_dtype=torch.float32</text></a>
+<rect class="cell c32" x="506" y="250" width="66" height="26"/><text class="m" x="511" y="268">20.03</text>
+<rect class="cell c32" x="572" y="250" width="66" height="26"/><text class="m" x="577" y="268">19.97</text>
+<rect class="cell c32" x="638" y="250" width="66" height="26"/><text class="m" x="645" y="268">10.0</text>
+<path class="arr" d="M712,263 H742"/>
+<text class="m" x="748" y="268">log p(A) = −0.6636</text>
+<text class="d" x="506" y="298">3 logits, fp32: never rounded</text>
+</g>
+<text class="bad" x="494" y="356">Gap = 0.0296 nats: p(A) is 0.515 vs 0.500</text>
+<!-- legend -->
+<rect class="cell c16" x="14" y="372" width="16" height="12"/><text class="d" x="36" y="382">bf16-rounded logit</text>
+<rect class="cell c32" x="170" y="372" width="16" height="12"/><text class="d" x="192" y="382">fp32 logit</text>
+<text class="d" x="290" y="382">Toy numbers chosen to show the effect; real gaps depend on the model and need a run.</text>
+</svg>
+
+<p>The training forward pass builds its output layer in the model dtype unless <code>policy.megatron_cfg.fp32_lm_head</code> is true, and that defaults to <a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/examples/configs/grpo_math_1B.yaml#L313">false</a>. Before the bump, generation also <a href="https://github.com/NVIDIA/Megatron-LM/blob/e0a4bfed7f1e233b857187ceff0104645858d7d1/megatron/core/inference/model_inference_wrappers/abstract_model_inference_wrapper.py#L333-L334">cast its logits back to bf16</a>, so the shared rounding hid small differences between the two forward passes. After the bump, generation <a href="https://github.com/NVIDIA/Megatron-LM/blob/37cb4f261f103a7c882b5e310082fd0b7dbb226f/megatron/core/models/gpt/gpt_model.py#L871-L882">emits fp32</a> whenever it <a href="https://github.com/NVIDIA/Megatron-LM/blob/37cb4f261f103a7c882b5e310082fd0b7dbb226f/megatron/core/inference/utils.py#L62-L76">can</a>, which is every run except batch-invariant mode. The generation log-probabilities that RL asks for (<a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/nemo_rl/models/generation/megatron/megatron_worker.py#L1514"><code>return_log_probs=True</code></a>) and the sampled tokens now come from unrounded logits.</p>
+
+<p>RL already treats this exact mismatch as an error for vLLM: <a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/nemo_rl/models/policy/utils.py#L284-L360"><code>validate_fp32_lm_head_config</code></a> refuses to start unless "fp32 LM head must be enabled on both Megatron training and vLLM generation or neither". The check <a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/nemo_rl/models/policy/utils.py#L317-L318">returns early</a> for the Megatron generation backend, so nothing catches it there.</p>
+
+<h2>Which of the 108 upstream commits matter for RL</h2>
+<table>
+<tr><th>Upstream change</th><th>Changes numbers by default?</th><th>Shipped RL recipes it reaches</th></tr>
+<tr><td><a href="https://github.com/NVIDIA/Megatron-LM/pull/8235">MLM #8235</a> generation logits fp32</td><td class="y">Yes</td><td>9 of 11 Megatron-generation recipes (the 2 batch-invariant ones keep bf16). On the 2 VLM recipes with importance sampling on, it changes the loss weights.</td></tr>
+<tr><td><a href="https://github.com/NVIDIA/Megatron-LM/pull/8463">MLM #8463</a> router replay per MLP chunk</td><td class="n">No</td><td>0 — needs <code>mlp_chunks_for_*</code> &gt; 1; RL never sets it</td></tr>
+<tr><td><a href="https://github.com/NVIDIA/Megatron-LM/pull/5127">MLM #5127</a> routing replay cache moved</td><td class="n">No</td><td>— code moved, method bodies unchanged</td></tr>
+<tr><td><a href="https://github.com/NVIDIA/Megatron-LM/pull/7798">MLM #7798</a> MXFP8 MoE train/gen parity</td><td class="n">No</td><td>0 — opt-in <code>moe_training_matches_inference</code>, unset in RL</td></tr>
+<tr><td><a href="https://github.com/NVIDIA-NeMo/Megatron-Bridge/pull/6797">Bridge #6797</a> DeepSeek-V4 norm epsilon</td><td class="n">Only DeepSeek-V4 on Megatron</td><td>0 — the shipped DeepSeek-V4 recipe uses Automodel</td></tr>
+<tr><td><a href="https://github.com/NVIDIA-NeMo/Megatron-Bridge/pull/6769">Bridge #6769</a> ERNIE 4.5 MoE routing</td><td class="n">Only ERNIE 4.5 on Megatron</td><td>0</td></tr>
+<tr><td><a href="https://github.com/NVIDIA/Megatron-LM/commit/45eec611">MLM 45eec611</a> more Mamba decode caching</td><td class="m">Only opt-in settings</td><td>0 — needs fp32 conv states, or batch-invariant mode with a non-<code>mcore</code> refit. A related stale-cache issue predates this PR and is tracked separately.</td></tr>
+</table>
+<p class="pcref">Read from source at both pins; nothing above was run on a GPU. Checkpoints saved before the bump still load: no checkpoint-format or state-dict key changes were found.</p>
+
+<h2>What would settle it — proposed, not in the PR</h2>
+<p>Nothing below is implemented. The bump is needed (the Gigatoken adapter only exists at the new pin), so the ask is evidence, not a revert.</p>
+<p class="where"><b>Where it lands: the PR description, then RL config if the gap shows.</b> No Megatron-LM change needed: upstream's fp32 logits are the more precise choice; RL's job is to make training match.</p>
+<ol>
+<li><b>Measure it.</b> At head, flag off, run one default-precision Megatron-generation recipe (for example <code>grpo-llama3.2-1b-instruct-1n8g-megatron_generation</code>) and one Nano v3 Megatron-generation nightly. Post <code>token_mult_prob_error</code> next to main, plus green L1 and the native-Megatron nightlies.</li>
+<li><b>If the gap grows,</b> turn on <code>fp32_lm_head</code> for training on those recipes, and extend the existing check to the Megatron backend so the two sides can't drift apart again:</li>
+</ol>
+<p class="pclbl">The check, after (proposed, not run)</p>
+<pre class="pc"><span class="who"># driver, at config validation</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/nemo_rl/models/policy/utils.py#L284">validate_fp32_lm_head_config</a>(config):
+    train_fp32 = megatron_cfg.fp32_lm_head
+<span class="del">    if generation.backend != "vllm": return</span>          <span class="cm"># today: Megatron generation is never checked</span>
+<span class="add">    if generation.backend == "megatron":</span>
+<span class="add">        gen_fp32 = not batch_invariant_mode</span>            <span class="cm"># what MLM 37cb4f2 does on its own</span>
+<span class="add">        require(train_fp32 == gen_fp32)</span>               <span class="cm"># same rule as for vLLM</span>
+    if generation.backend == "vllm":
+        require(train_fp32 == vllm_cfg.fp32_lm_head)    <span class="cm"># unchanged</span></pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/29668fa70326dd61e620cf8bc2f845e253c44d03/nemo_rl/models/policy/utils.py#L284-L360"><code>validate_fp32_lm_head_config</code></a>, <a href="https://github.com/NVIDIA/Megatron-LM/blob/37cb4f261f103a7c882b5e310082fd0b7dbb226f/megatron/core/inference/utils.py#L62-L76"><code>lm_head_can_emit</code> gate</a>.</p>
+
+<div class="warn"><b>So what.</b> Merging this PR changes every native Megatron-generation run, even if nobody turns Gigatoken on. On the default config, generation and training stop rounding the same way. The train/generation gap is likely to grow, and on the 2 VLM recipes with importance sampling the loss itself changes. A 4-step smoke run cannot show that. One <code>token_mult_prob_error</code> curve at head next to main can.</div>
+
+</div>
+</body>
+</html>
