@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5708 — the validation-sampling check now rejects runs that never validate</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 12px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 16px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.good{color:var(--green)}.verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;
+  background:var(--surface);text-decoration:none;color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+.cref a:hover{background:var(--surface2);text-decoration:none}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.hl{border-left:3px solid var(--accent);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid var(--border);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--surface);color:var(--dim);font-weight:600;font-size:12.5px}
+.ok{color:var(--green);font-weight:600}.bad{color:var(--red);font-weight:600}.mid{color:var(--orange);font-weight:600}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600}.pc .del{color:var(--red);text-decoration:line-through}
+.pc .cm{color:var(--dim)}.pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.4}
+svg .boxg{fill:var(--surface);stroke:var(--green);stroke-width:2}
+svg .boxr{fill:var(--surface);stroke:var(--red);stroke-width:2}
+svg .t{fill:var(--text);font:12.5px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .tm{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .dim{fill:var(--dim);font:11.5px -apple-system,sans-serif}
+svg .hdr{fill:var(--accent);font:bold 13px -apple-system,sans-serif}
+svg .red{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .grn{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .org{fill:var(--orange);font:bold 12px -apple-system,sans-serif}
+svg .arr{stroke:var(--dim);stroke-width:1.6;fill:none;marker-end:url(#ah)}
+svg .gpu{fill:var(--orange);opacity:.13}
+svg .cr{fill:var(--red);opacity:.5}svg .cg{fill:var(--green);opacity:.5}svg .cx{fill:var(--dim);opacity:.25}
+svg a text{text-decoration:underline;fill:var(--accent)}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+<h1>Why PPO now refuses a <code>val_temperature</code> it never reads</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5708">NVIDIA-NeMo/RL #5708</a> · links pin head <code>644b7ab</code> and base <code>a97076e</code></p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>The validation-sampling check ran only where validation uses those settings: legacy GRPO, and SingleController with validation turned on.</dd>
+<dt>This PR</dt><dd>Moves it to <a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/cross_section.py#L37"><code>cross_section.py</code></a>, which runs it for every entrypoint, with validation on or off.</dd>
+<dt>Status</dt><dd><span class="verdict open">Open, not fixed in this PR.</span> No shipped config hits it, but an explicit <code>val_*</code> override now stops PPO, distillation, and SingleController runs without validation. Tracked as review comment C2.</dd>
+</dl></div>
+
+<nav class="chain"><a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5708-checks-move-to-launcher.html">1 · where checks run</a><span class="here">2 · val sampling false reject</span></nav>
+<p class="chainnote">Two pages on this PR, one question each. This one: which runs the moved check now wrongly stops.</p>
+
+<p><code>policy.generation.val_temperature</code>, <code>val_top_p</code> and <code>val_top_k</code> are the sampling settings used only when the run <em>validates</em>, meaning it scores the model on held-out prompts. Some rollout paths can't honor them, so a check rejects an override there. Only two places read these values: <a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/algorithms/grpo.py#L5091">GRPO's <code>validate()</code></a> and <a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/algorithms/single_controller.py#L1235">SingleController's validation</a>. On main the check sat next to those readers. After the move, <a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/cross_section.py#L125"><code>check_cross_section</code></a> calls it for every entrypoint, and nothing asks whether the run validates.</p>
+
+<svg viewBox="0 0 900 290" role="img" aria-label="Five run types; three that never read val settings are now rejected">
+<text class="hdr" x="20" y="22">Config: temperature 1.0, val_temperature 0.6 (an explicit override)</text>
+<text class="dim" x="20" y="50">run</text><text class="dim" x="330" y="50">reads val_*?</text><text class="dim" x="480" y="50">main</text><text class="dim" x="680" y="50">this PR</text>
+<g>
+<text class="t" x="20" y="82">legacy GRPO</text><a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/algorithms/grpo.py#L5091"><text class="tm" x="330" y="82">yes ↗</text></a>
+<rect class="cg" x="470" y="66" width="180" height="24" rx="5"/><text class="t" x="480" y="83">checked</text>
+<rect class="cg" x="670" y="66" width="210" height="24" rx="5"/><text class="t" x="680" y="83">checked</text>
+<text class="t" x="20" y="122">SingleController, validation on</text><a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/algorithms/single_controller.py#L1235"><text class="tm" x="330" y="122">yes ↗</text></a>
+<rect class="cg" x="470" y="106" width="180" height="24" rx="5"/><text class="t" x="480" y="123">checked</text>
+<rect class="cg" x="670" y="106" width="210" height="24" rx="5"/><text class="t" x="680" y="123">checked</text>
+<text class="t" x="20" y="162">SingleController, validation off</text><text class="t" x="330" y="162">no</text>
+<rect class="cx" x="470" y="146" width="180" height="24" rx="5"/><text class="t" x="480" y="163">not checked · runs</text>
+<rect class="cr" x="670" y="146" width="210" height="24" rx="5"/><text class="t" x="680" y="163">REJECTED at startup</text>
+<text class="t" x="20" y="202">legacy PPO (ppo_math_1B.yaml)</text><text class="t" x="330" y="202">no</text>
+<rect class="cx" x="470" y="186" width="180" height="24" rx="5"/><text class="t" x="480" y="203">not checked · runs</text>
+<rect class="cr" x="670" y="186" width="210" height="24" rx="5"/><text class="t" x="680" y="203">REJECTED at startup</text>
+<text class="t" x="20" y="242">distillation (distillation_math.yaml)</text><text class="t" x="330" y="242">no</text>
+<rect class="cx" x="470" y="226" width="180" height="24" rx="5"/><text class="t" x="480" y="243">not checked · runs</text>
+<rect class="cr" x="670" y="226" width="210" height="24" rx="5"/><text class="t" x="680" y="243">REJECTED at startup</text>
+</g>
+<rect class="cg" x="20" y="266" width="14" height="12"/><text class="dim" x="40" y="276">checked where it matters</text>
+<rect class="cx" x="210" y="266" width="14" height="12"/><text class="dim" x="230" y="276">not checked, value unused</text>
+<rect class="cr" x="410" y="266" width="14" height="12"/><text class="dim" x="430" y="276">rejected, though the value would never be used</text>
+</svg>
+<p>Rows 3–5 were run at the PR head. For example, <code>run_ppo.py --config examples/configs/ppo_math_1B.yaml policy.generation.val_temperature=0.6</code> stops with:</p>
+<pre class="pc">ValueError: Currently, validation sampling overrides without vLLM or TRT-LLM NeMo-Gym rollouts is not supported.
+Please match validation sampling parameters to training or use vLLM or TRT-LLM NeMo-Gym rollouts. …</pre>
+<p>The advice is wrong too: switching PPO to NeMo-Gym rollouts would not make it read <code>val_temperature</code>. Shipped YAMLs set <code>val_temperature: ${.temperature}</code> (<a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/examples/configs/ppo_math_1B.yaml#L312">ppo_math_1B.yaml:312</a>), so the override has to be explicit. That happens when someone reuses a GRPO command line with greedy validation settings.</p>
+
+<h2>The fix: run the check only where validation reads the values (proposed, not in the PR)</h2>
+<p class="where"><b>Where the fix lands: RL only, one file.</b> <a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/cross_section.py#L37-L87"><code>cross_section.py</code></a>: one early return in the helper and one extra argument at its call. Nothing below is implemented.</p>
+<p class="pclbl">Before (main): the check lived next to its readers</p>
+<pre class="pc"><span class="who"># legacy GRPO setup</span>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/a97076e9d25f00c0de25983dfca54753f61d5e6c/nemo_rl/algorithms/grpo.py#L1015">_validate_val_sampling</a>(config)        <span class="cm"># GRPO always validates</span>
+<span class="who"># SingleController config validation</span>
+if <a href="https://github.com/NVIDIA-NeMo/RL/blob/a97076e9d25f00c0de25983dfca54753f61d5e6c/nemo_rl/algorithms/single_controller_utils/config.py#L2683">validation_enabled</a>:                  <span class="cm"># val_period &gt; 0 or val_at_start/end</span>
+    if gym: <a href="https://github.com/NVIDIA-NeMo/RL/blob/a97076e9d25f00c0de25983dfca54753f61d5e6c/nemo_rl/algorithms/single_controller_utils/config.py#L2717-L2718">validate_gym_val_sampling</a>(gen)</pre>
+<p class="pclbl">This PR, with the proposed fix</p>
+<pre class="pc"><span class="who"># launcher → check_cross_section, every entrypoint</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/cross_section.py#L37">_check_validation_sampling</a>(<span class="add">config, </span>gen, env, entrypoint):
+<span class="add">    if entrypoint not in (GRPO, SINGLE_CONTROLLER): return</span>  <span class="cm"># nobody else reads val_*</span>
+<span class="add">    if entrypoint == SINGLE_CONTROLLER and not validates(config): return</span>
+    if <a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/cross_section.py#L47">not overridden</a>(gen): return
+    if <a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/cross_section.py#L70">backend not in (vllm, trtllm) or not gym</a>: raise …</pre>
+<p class="pcref">Plus tests: PPO and distillation with <code>val_temperature != temperature</code> pass, and SingleController with validation off passes.</p>
+<p class="cref c2link">review comment C2 — cross_section.py:37</p>
+
+<div class="warn"><b>So what.</b> Nothing shipped breaks today. But this is a "move only" refactor that quietly turns valid runs into startup errors, and the error points users to a fix that would change nothing. Moving a check should keep the condition that decides <em>when</em> it applies, not only the rule itself.</div>
+</div></body></html>

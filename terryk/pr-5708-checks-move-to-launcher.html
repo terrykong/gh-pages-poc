@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5708 — where unsupported-config checks run now</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 12px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 16px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.good{color:var(--green)}.verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;
+  background:var(--surface);text-decoration:none;color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+.cref a:hover{background:var(--surface2);text-decoration:none}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.hl{border-left:3px solid var(--accent);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid var(--border);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--surface);color:var(--dim);font-weight:600;font-size:12.5px}
+.ok{color:var(--green);font-weight:600}.bad{color:var(--red);font-weight:600}.mid{color:var(--orange);font-weight:600}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600}.pc .del{color:var(--red);text-decoration:line-through}
+.pc .cm{color:var(--dim)}.pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.4}
+svg .boxg{fill:var(--surface);stroke:var(--green);stroke-width:2}
+svg .boxr{fill:var(--surface);stroke:var(--red);stroke-width:2}
+svg .t{fill:var(--text);font:12.5px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .tm{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .dim{fill:var(--dim);font:11.5px -apple-system,sans-serif}
+svg .hdr{fill:var(--accent);font:bold 13px -apple-system,sans-serif}
+svg .red{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .grn{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .org{fill:var(--orange);font:bold 12px -apple-system,sans-serif}
+svg .arr{stroke:var(--dim);stroke-width:1.6;fill:none;marker-end:url(#ah)}
+svg .gpu{fill:var(--orange);opacity:.13}
+svg .cr{fill:var(--red);opacity:.5}svg .cg{fill:var(--green);opacity:.5}svg .cx{fill:var(--dim);opacity:.25}
+svg a text{text-decoration:underline;fill:var(--accent)}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+<h1>Where config checks run now: one call in the launcher, before any GPU work</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5708">NVIDIA-NeMo/RL #5708</a> · links pin head <code>644b7ab</code> (after) and base <code>a97076e</code> (before)</p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>About 75 "this setting is not supported" checks lived in five different places. Some ran only after the Ray cluster and model workers were already up.</dd>
+<dt>This PR</dt><dd>Every launcher calls <a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/__init__.py#L42-L84"><code>check_unsupported_feature</code></a> on the validated config before <code>setup()</code>. The checks move into one package, and <code>setup()</code> no longer runs them.</dd>
+<dt>Status</dt><dd><span class="verdict open">Open: the move is sound, with 5 review items to fix before merge.</span> One moved check now rejects valid runs (next page). Tests and shipped-config coverage were lost in the move.</dd>
+</dl></div>
+
+<nav class="chain"><span class="here">1 · where checks run</span><a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5708-val-sampling-rejects.html">2 · val sampling false reject</a></nav>
+<p class="chainnote">Two pages on this PR, one question each. This one: what moved and what stayed the same.</p>
+
+<p>A NeMo-RL run starts in a launcher script such as <code>examples/run_grpo.py</code>. The launcher reads the YAML and builds a typed config (<code>MasterConfig</code>). Then it calls the algorithm's <code>setup()</code>, which reserves GPUs and starts the model workers. On main, a config the code can't run was caught in whichever of those steps happened to own the check. Async GRPO with <code>use_dynamic_sampling</code>, for example, was caught in <a href="https://github.com/NVIDIA-NeMo/RL/blob/a97076e9d25f00c0de25983dfca54753f61d5e6c/examples/run_grpo.py#L183-L188"><code>run_grpo.py</code> after <code>setup()</code> returned</a>, with every worker already started. Now each launcher calls one function, which runs four shared modules and then the check for its own entrypoint.</p>
+
+<svg viewBox="0 0 900 400" role="img" aria-label="Before: checks at four stages, some after GPUs are held. After: all checks in one call before setup.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--dim)"/></marker></defs>
+<text class="hdr" x="20" y="22">main (before): checks fire at four stages</text>
+<rect class="gpu" x="452" y="34" width="436" height="128" rx="8"/>
+<text class="org" x="460" y="50">GPUs reserved, workers running</text>
+<rect class="box" x="20" y="60" width="190" height="62" rx="8"/><text class="tb" x="32" y="80">launcher</text><text class="dim" x="32" y="98">run_*.py</text>
+<rect class="box" x="236" y="60" width="200" height="62" rx="8"/><text class="tb" x="248" y="80">algorithm setup()</text><text class="dim" x="248" y="98">+ SingleController validator</text>
+<rect class="box" x="462" y="60" width="200" height="62" rx="8"/><text class="tb" x="474" y="80">Policy / Value built</text><text class="dim" x="474" y="98">workers + backend setup</text>
+<rect class="box" x="688" y="60" width="190" height="62" rx="8"/><text class="tb" x="700" y="80">training loop</text><text class="dim" x="700" y="98">grpo_train …</text>
+<path class="arr" d="M210,91H234"/><path class="arr" d="M436,91H460"/><path class="arr" d="M662,91H686"/>
+<text class="red" x="32" y="142">3 checks</text><text class="dim" x="32" y="158">2 run after setup()</text><text class="red" x="248" y="142">~54 checks</text><text class="red" x="474" y="142">~12 checks</text><text class="red" x="700" y="142">3 checks</text>
+<text class="dim" x="248" y="158">some before, some after the cluster</text>
+<text class="t" x="20" y="186">Example: async GRPO + <tspan class="tm">use_dynamic_sampling: true</tspan> → error at</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/a97076e9d25f00c0de25983dfca54753f61d5e6c/examples/run_grpo.py#L183-L188"><text class="tm" x="438" y="186">run_grpo.py:186</text></a>
+<text class="t" x="550" y="186">, after setup() built everything.</text>
+
+<line x1="20" y1="206" x2="880" y2="206" stroke="var(--border)"/>
+<text class="hdr" x="20" y="232">this PR (after): one call, before setup()</text>
+<rect class="box" x="20" y="250" width="190" height="62" rx="8"/><text class="tb" x="32" y="270">launcher</text><text class="dim" x="32" y="288">MasterConfig.model_validate</text>
+<rect class="boxg" x="236" y="250" width="410" height="96" rx="8"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/__init__.py#L42"><text class="tm" x="248" y="270">check_unsupported_feature(config, entrypoint)</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/generation.py#L133"><text class="tm" x="248" y="290">generation.py</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/policy.py#L314"><text class="tm" x="356" y="290">policy.py</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/cross_section.py#L113"><text class="tm" x="436" y="290">cross_section.py</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/other.py#L119"><text class="tm" x="566" y="290">other.py</text></a>
+<text class="dim" x="248" y="308">shared by every entrypoint, then:</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/algo.py#L61"><text class="tm" x="248" y="328">algo.py → check_grpo / check_ppo / check_sft_v2 / …</text></a>
+<rect class="box" x="672" y="250" width="206" height="62" rx="8"/><text class="tb" x="684" y="270">setup() → train</text><text class="dim" x="684" y="288">no config checks left</text>
+<path class="arr" d="M210,281H234"/><path class="arr" d="M646,281H670"/>
+<rect class="gpu" x="666" y="240" width="222" height="80" rx="8"/>
+<text class="grn" x="248" y="366">all ~75 checks</text>
+<text class="t" x="20" y="390">Same example → error from</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/nemo_rl/config/validation/unsupported_checks/algo.py#L99"><text class="tm" x="200" y="390">check_grpo</text></a>
+<text class="t" x="286" y="390">before any GPU is reserved.</text>
+</svg>
+<p class="sub">Counts come from the review's table of every removed check (76 rows). "~" because a few rows hold two related checks.</p>
+
+<h2>What moved, and what stayed the same</h2>
+<table>
+<tr><th>Old home (main)</th><th>New home</th><th>Rows</th><th>Same rule?</th></tr>
+<tr><td>launcher scripts (<code>run_grpo.py</code>, <code>run_sft.py</code>, …)</td><td><code>algo.py</code>, <code>other.py</code></td><td>3</td><td class="ok">same</td></tr>
+<tr><td>algorithm <code>setup()</code> (GRPO, PPO, DPO, SFT, SFT v2, distillation, RM, eval, …)</td><td>all five modules</td><td>~35</td><td class="ok">same or stricter</td></tr>
+<tr><td>SingleController validator and setup</td><td><code>algo.py</code>, <code>policy.py</code>, <code>generation.py</code></td><td>~19</td><td class="ok">same or stricter</td></tr>
+<tr><td><code>Policy</code> / <code>Value</code> classes, Megatron / Automodel / TRT-LLM setup</td><td><code>policy.py</code>, <code>generation.py</code></td><td>~12</td><td class="mid">same, except TRT-LLM pipeline size: <code>== 1</code> became <code>&gt; 1</code> (non-blocking note)</td></tr>
+<tr><td>GRPO training loop (async)</td><td><code>algo.py</code>, <code>generation.py</code></td><td>3</td><td class="ok">same, now before setup</td></tr>
+<tr><td>validation sampling (legacy GRPO; SingleController only with validation on)</td><td><code>cross_section.py</code>, for every entrypoint</td><td>2</td><td class="bad">wider: rejects runs that never read the setting → <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5708-val-sampling-rejects.html">page 2</a></td></tr>
+</table>
+<p>Every shipped config (about 420 YAMLs, plus the overrides in the functional and nightly scripts) passes the new check. Every launcher calls it.</p>
+
+<p class="pclbl">run_grpo.py, before</p>
+<pre class="pc"><span class="who"># driver process</span>
+config = MasterConfig.model_validate(cfg)
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/a97076e9d25f00c0de25983dfca54753f61d5e6c/examples/run_grpo.py#L163">setup</a>(config, …)           <span class="cm"># grpo.setup checks, then cluster + workers (Policy checks)</span>
+if async_grpo.enabled:
+    if <a href="https://github.com/NVIDIA-NeMo/RL/blob/a97076e9d25f00c0de25983dfca54753f61d5e6c/examples/run_grpo.py#L185">use_dynamic_sampling</a>: raise  <span class="cm"># GPUs already held</span>
+async_grpo_train(…)              <span class="cm"># more checks in the loop</span></pre>
+<p class="pclbl">run_grpo.py, after</p>
+<pre class="pc"><span class="who"># driver process</span>
+config = MasterConfig.model_validate(cfg)
+<span class="add"><a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/examples/run_grpo.py#L89">check_unsupported_feature</a>(config, entrypoint=GRPO)</span>  <span class="cm"># all checks, nothing started yet</span>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/644b7ab711a058447b7f12c840fd6e6ef12397c0/examples/run_grpo.py#L165">setup</a>(config, …)           <span class="cm"># no config checks inside</span>
+<span class="del">if async_grpo.enabled: if use_dynamic_sampling: raise</span>
+async_grpo_train(…)</pre>
+
+<h2>What the move broke, and what to add</h2>
+<table>
+<tr><th>Item</th><th>Review comment</th></tr>
+<tr><td>A test still expects <code>setup_single_controller()</code> to reject a non-vLLM backend with NeMo-Gym. The check moved, so the test fails once unit tests run.</td><td class="cr1">C1</td></tr>
+<tr><td>The validation-sampling check now runs for every entrypoint (page 2).</td><td class="cr2">C2</td></tr>
+<tr><td>About ten rules lost their only test. <code>check_sft_v2</code> and <code>check_ppo</code> are never called by any test.</td><td class="cr3">C3</td></tr>
+<tr><td>The shipped-config test never runs <code>check_unsupported_feature</code>. SingleController configs lost the checks that moved out of their validator.</td><td class="cr4">C4</td></tr>
+<tr><td>Nothing fails if a new launcher forgets the call, and <code>setup()</code> no longer catches it. Only 6 of 19 launchers are tested.</td><td class="cr5">C5</td></tr>
+</table>
+
+<div class="hl"><b>So what.</b> Moving the checks to the launcher is the right shape: a bad config now fails in seconds, before any GPU is reserved. The safety net is thinner, though. <code>setup()</code> trusts that the launcher ran the check, so the tests that prove the checks exist and get called (C3–C5) are what keeps this from quietly regressing.</div>
+</div></body></html>
