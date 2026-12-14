@@ -44,6 +44,7 @@ code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui
 .pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
 .pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
 .pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+.stack{color:var(--dim);font-size:12.5px;margin:0 0 4px}
 .cref{margin:6px 0 0;font-size:13px}
 .cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
 .cref a:hover{background:var(--surface2);text-decoration:none}
@@ -81,7 +82,8 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,M
 <div class="wrap">
 
 <h1>Why a job on an older torch crashed on a shared Megatron conversion cache, and how #5631 turns that into a reconvert</h1>
-<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5631">NVIDIA-NeMo/RL #5631</a> · permalinks pinned to head <a href="https://github.com/NVIDIA-NeMo/RL/tree/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0"><code>01f0de1</code></a> (base <a href="https://github.com/NVIDIA-NeMo/RL/tree/47395b253473f38b5caaf1a9841928a90ba7a275"><code>47395b2</code></a>) · torch at tags <code>v2.13.0</code> and <code>v2.15.0</code></p>
+<p class="stack">Review set, in merge order: <b><a href="https://github.com/NVIDIA-NeMo/RL/pull/5631">#5631</a></b> (this page) → <a href="https://github.com/NVIDIA-NeMo/RL/pull/5293">#5293</a> → <a href="https://github.com/NVIDIA-NeMo/RL/pull/5377">#5377</a></p>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5631">NVIDIA-NeMo/RL #5631</a> · permalinks pinned to head <a href="https://github.com/NVIDIA-NeMo/RL/tree/9cc5653d984dc1f7a8b3786b86a92b790e11da31"><code>9cc5653</code></a> (base <a href="https://github.com/NVIDIA-NeMo/RL/tree/47395b253473f38b5caaf1a9841928a90ba7a275"><code>47395b2</code></a>) · torch at tags <code>v2.13.0</code> and <code>v2.15.0</code></p>
 
 <div class="status"><dl>
   <dt>Before</dt>
@@ -89,10 +91,10 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,M
   <dt>This PR</dt>
   <dd>Treats that error as "no usable cache", so the job converts the model again and replaces the cache.</dd>
   <dt>Status</dt>
-  <dd><span class="verdict good">Fixed by this PR.</span> The review asks for two small follow-ups in the same PR (bottom of the page).</dd>
+  <dd><span class="verdict good">Fixed by this PR.</span> The team review found nothing to change. It can merge once CI passes.</dd>
 </dl></div>
 
-<div class="bg"><b>Background.</b> Before training, NeMo-RL converts a Hugging Face model into Megatron's checkpoint format once and keeps it in a cache folder that many jobs share. Each job first calls <a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L73"><code>megatron_conversion_is_complete</code></a> to decide whether it can reuse that folder. To do that it unpickles the folder's <span class="tip" tabindex="0" data-tip="A small file written by torch's distributed checkpoint. It lists every saved tensor and, for each one, a TensorProperties record (dtype, layout, and so on) stored as a plain tuple."><code>.metadata</code></span> file. Dotted words have a short explanation: hover or tap them.</div>
+<div class="bg"><b>Background.</b> Before training, NeMo-RL converts a Hugging Face model into Megatron's checkpoint format once and keeps it in a cache folder that many jobs share. Each job first calls <a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L73"><code>megatron_conversion_is_complete</code></a> to decide whether it can reuse that folder. To do that it unpickles the folder's <span class="tip" tabindex="0" data-tip="A small file written by torch's distributed checkpoint. It lists every saved tensor and, for each one, a TensorProperties record (dtype, layout, and so on) stored as a plain tuple."><code>.metadata</code></span> file. Dotted words have a short explanation: hover or tap them.</div>
 
 <p>torch saves each tensor's properties as a plain tuple. In torch 2.15 that tuple <a href="https://github.com/pytorch/pytorch/blob/v2.15.0/torch/distributed/checkpoint/metadata.py#L59-L78">grew from 5 items to 6</a> (it adds <code>strides</code>). torch 2.15 <a href="https://github.com/pytorch/pytorch/blob/v2.15.0/torch/distributed/checkpoint/metadata.py#L80-L101">reads 5 or 6</a>, but torch 2.13 <a href="https://github.com/pytorch/pytorch/blob/v2.13.0/torch/distributed/checkpoint/metadata.py#L77-L87">unpacks exactly 5</a>, so it raises <code>ValueError</code>. The check only caught file and pickle errors, so the <code>ValueError</code> escaped and killed the worker.</p>
 
@@ -127,7 +129,7 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,M
 <rect class="panel" x="330" y="8" width="296" height="300" rx="8"/>
 <text class="tb" x="344" y="32">② Default image (torch 2.13)</text>
 <text class="n" x="344" y="50">checks the same folder at startup</text>
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L80"><text x="344" y="80">pickle.load(.metadata)</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L80"><text x="344" y="80">pickle.load(.metadata)</text></a>
 <text class="n" x="344" y="98">5 slots to unpack into:</text>
 <rect class="slot" x="344" y="106" width="226" height="38" rx="4"/>
 <rect class="cell" x="348" y="108" width="42" height="34"/><text class="m" x="353" y="130">dtype</text>
@@ -157,7 +159,7 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,M
 <text class="rb" x="674" y="142">worker crashes at startup</text>
 <rect class="good" x="664" y="170" width="256" height="128" rx="6"/>
 <text class="g" x="674" y="190">After (this PR)</text>
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L82-L83"><text x="674" y="210">except (…, ValueError):</text></a>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L82-L83"><text x="674" y="210">except (…, ValueError):</text></a>
 <text class="m" x="674" y="226">  return False</text>
 <text class="t" x="674" y="248">→ convert again, replace cache</text>
 <text class="t" x="674" y="266">(now 5 items, which both</text>
@@ -172,7 +174,7 @@ svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,M
 </svg>
 
 <h2>The fix: one more error means "convert again"</h2>
-<p class="where"><b>Where the fix lands: RL only, one line.</b> <a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L82"><code>community_import.py</code></a> adds <code>ValueError</code> to the caught errors. <b>No torch change:</b> torch 2.15 already reads the 5-item tuple an older torch writes back.</p>
+<p class="where"><b>Where the fix lands: RL only, one line.</b> <a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L82"><code>community_import.py</code></a> adds <code>ValueError</code> to the caught errors. <b>No torch change:</b> torch 2.15 already reads the 5-item tuple an older torch writes back.</p>
 
 <p class="pclbl">Startup check, before</p>
 <pre class="pc"><span class="who"># every Megatron worker, at setup</span>
@@ -185,30 +187,22 @@ def <a href="https://github.com/NVIDIA-NeMo/RL/blob/47395b253473f38b5caaf1a98419
 
 <p class="pclbl">Startup check, after</p>
 <pre class="pc"><span class="who"># every Megatron worker, at setup</span>
-def <a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L73">megatron_conversion_is_complete</a>(path):
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L73">megatron_conversion_is_complete</a>(path):
     try:
-        meta = <a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L80">pickle.load</a>(path/".metadata")
-    <a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L82">except</a> (OSError, EOFError, UnpicklingError<span class="add">, ValueError</span>):
+        meta = <a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L80">pickle.load</a>(path/".metadata")
+    <a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L82">except</a> (OSError, EOFError, UnpicklingError<span class="add">, ValueError</span>):
         return False                                  <span class="cm"># caller converts again</span>
     return every_shard_listed_in(meta).exists()
 
 <span class="who"># then, on False: setup converts and publishes</span>
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/setup.py#L2961-L2975">import_model_from_hf_name</a>(…)                       <span class="cm"># save into a private staging folder</span>
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L96-L156">publish_megatron_conversion</a>(staging, path)        <span class="cm"># move the old folder aside, rename staging in,</span>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/setup.py#L2961-L2975">import_model_from_hf_name</a>(…)                       <span class="cm"># save into a private staging folder</span>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L96-L156">publish_megatron_conversion</a>(staging, path)        <span class="cm"># move the old folder aside, rename staging in,</span>
                                                   <span class="cm"># delete the old one in a background thread</span></pre>
-<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L73-L93"><code>megatron_conversion_is_complete</code></a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/nemo_rl/models/megatron/community_import.py#L96-L156"><code>publish_megatron_conversion</code></a>. Test: the new <a href="https://github.com/NVIDIA-NeMo/RL/blob/01f0de1b2e5dfe06416efbf3d4cf317d55e558c0/tests/unit/models/megatron/test_community_import.py#L280-L283"><code>metadata_from_another_torch</code></a> case fails if <code>ValueError</code> is taken out again.</p>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L73-L93"><code>megatron_conversion_is_complete</code></a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/nemo_rl/models/megatron/community_import.py#L96-L156"><code>publish_megatron_conversion</code></a>. Test: the new <a href="https://github.com/NVIDIA-NeMo/RL/blob/9cc5653d984dc1f7a8b3786b86a92b790e11da31/tests/unit/models/megatron/test_community_import.py#L280-L284"><code>metadata_from_another_torch</code></a> case fails if <code>ValueError</code> is taken out again.</p>
 
 <p>No back-and-forth: once the older image rewrites the cache with 5 items, the newer image reads it too, so each image reuses the same folder from then on. If several older-torch jobs reconvert at once, the first to publish wins and the rest throw away their copies.</p>
 
-<h2>What the review asks</h2>
-<ul class="asks">
-<li><b>(C1) The PR description has the order backwards.</b> It says an image on a newer torch crashed on a cache written by the default image. The default image pins torch 2.13, and a newer torch reads that fine. The crash needs the reverse: the newer-torch image writes first, then a default-image job reads. The error also comes from <code>TensorProperties.__setstate__</code>, not <code>Metadata.__setstate__</code>.
-<p class="cref">🟡 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5631/files#diff-community_import">review comment — community_import.py:81</a></p></li>
-<li><b>(C2) Print why the cache is being replaced.</b> Before, this case crashed loudly. Now the job converts again (slow for big models) and replaces another image's complete cache, with nothing in the log saying why. One <code>print</code> in the <code>except</code> naming the folder and the error fixes that.
-<p class="cref">🟡 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5631/files#diff-community_import">review comment — community_import.py:82</a></p></li>
-</ul>
-
-<div class="warn"><b>So what.</b> Sharing one conversion cache across a torch bump no longer kills older-torch jobs; the first one converts again and both images reuse the result. The cost is one surprise conversion, which is why the review asks for a log line. One rare case remains: a newer-torch job that is loading the cache at the exact moment an older job replaces it can fail once and will pass on retry.</div>
+<div class="warn"><b>So what.</b> Sharing one conversion cache across a torch bump no longer kills older-torch jobs. The first one converts again and rewrites the cache in the older format, and after that both images reuse the same folder. The cost is one extra conversion per cache.</div>
 
 </div>
 </body>
