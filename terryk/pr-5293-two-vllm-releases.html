@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5293 — one code base, two vLLM releases</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 16px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);
+  border:1px solid var(--border);color:var(--text);border-radius:20px;padding:6px 12px;
+  font:13px/1 ui-monospace,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 20px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.good{color:var(--green)}
+.bg{border-left:3px solid var(--accent);background:var(--surface);padding:10px 14px;margin:0 0 16px;font-size:14px;border-radius:0 8px 8px 0}
+.warn{border-left:3px solid var(--orange);background:var(--surface);padding:12px 16px;margin:18px 0;border-radius:0 8px 8px 0}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;
+  width:max-content;max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);
+  border:1px solid var(--border);border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;
+  font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);
+  border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600}
+.pc .del{color:var(--red);text-decoration:line-through}
+.pc .cm{color:var(--dim)}
+.pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+.stack{color:var(--dim);font-size:12.5px;margin:0 0 4px}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+.cref a:hover{background:var(--surface2);text-decoration:none}
+ul.asks{padding-left:20px}ul.asks li{margin:0 0 10px}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .panel{fill:var(--surface);stroke:var(--border);stroke-width:1.4}
+svg .bad{fill:none;stroke:var(--red);stroke-width:1.6}
+svg .good{fill:none;stroke:var(--green);stroke-width:1.6}
+svg .t{fill:var(--text);font:12.5px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .m{fill:var(--text);font:11px ui-monospace,Menlo,monospace}
+svg .n{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .r{fill:var(--red);font:bold 11.5px ui-monospace,Menlo,monospace}
+svg .g{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .rb{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .cell{fill:var(--surface2);stroke:var(--dim);stroke-width:1}
+svg .cell-new{fill:var(--orange);fill-opacity:.35;stroke:var(--orange);stroke-width:1.2}
+svg .cell-x{fill:var(--red);fill-opacity:.3;stroke:var(--red);stroke-width:1.4}
+svg .slot{fill:none;stroke:var(--accent);stroke-width:1.4;stroke-dasharray:4 3}
+svg .arr{stroke:var(--dim);stroke-width:1.5;fill:none;marker-end:url(#ah)}
+svg .ahf{fill:var(--dim)}
+svg a text{text-decoration:underline;fill:var(--accent);font:11px ui-monospace,Menlo,monospace}
+
+svg .same{fill:var(--green);fill-opacity:.10;stroke:var(--green);stroke-width:1.2}
+svg .chg{fill:var(--orange);fill-opacity:.16;stroke:var(--orange);stroke-width:1.3}
+svg .skip{fill:var(--surface2);stroke:var(--dim);stroke-width:1;stroke-dasharray:4 3}
+svg .noproof{fill:none;stroke:var(--red);stroke-width:1.8;stroke-dasharray:6 4}
+table.qa{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+table.qa td,table.qa th{border:1px solid var(--border);padding:6px 9px;vertical-align:top;text-align:left}
+table.qa th{background:var(--surface);font-size:12.5px;color:var(--dim)}
+.verdict.open{color:var(--orange)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);
+  border-radius:20px;background:var(--surface);text-decoration:none;color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+svg .red{fill:var(--red);fill-opacity:.14;stroke:var(--red);stroke-width:1.5}
+svg .ok{fill:var(--green);font:bold 13px -apple-system,sans-serif}
+svg .no{fill:var(--red);font:bold 13px -apple-system,sans-serif}
+svg .h{fill:var(--dim);font:bold 11.5px -apple-system,sans-serif;letter-spacing:.03em}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head><body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+<h1>What the opt-in Rubin build changes next to the default image, and which parts still lack proof</h1>
+
+<h1>How one NeMo-RL code base now runs on vLLM 0.33 and 0.34, and what picks each path</h1>
+<p class="stack">Review set, in merge order: <a href="https://github.com/NVIDIA-NeMo/RL/pull/5631">#5631</a> → <b><a href="https://github.com/NVIDIA-NeMo/RL/pull/5293">#5293</a></b> (this PR) → <a href="https://github.com/NVIDIA-NeMo/RL/pull/5377">#5377</a></p>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5293">NVIDIA-NeMo/RL #5293</a> · permalinks pinned to head <a href="https://github.com/NVIDIA-NeMo/RL/tree/fec74469f22bf017632e3d2c579f85ff0d180a00"><code>fec7446</code></a> · main at <code>ecdd593</code> · vLLM source at the v0.33.0 and v0.34.0 tags</p>
+<div class="status"><dl>
+<dt>Before</dt><dd>NeMo-RL's vLLM code was written and checked against vLLM 0.33.0 only. On 0.34.0, two source patches raise and no vLLM worker starts.</dd>
+<dt>This PR</dt><dd>Lets the same code run on 0.33 or 0.34, picking each patch's branch by the vLLM it finds. Nothing installed changes: <code>pyproject.toml</code> and <code>uv.lock</code> stay on 0.33.0.</dd>
+<dt>Status</dt><dd><span class="verdict good">Default 0.33 path unchanged; 0.34 path mostly works.</span> Two "checked on this vLLM" gates still refuse 0.34 (page 2, C11).</dd>
+</dl></div>
+<nav class="chain"><span class="here">1 · one code base, two vLLMs</span><a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5293-gates-refuse-034.html">2 · gates that still refuse 0.34</a></nav>
+<p class="chainnote">Two pages on this PR, one question each.</p>
+<div class="bg">NeMo-RL changes vLLM in three ways: it <b>rewrites vLLM source files</b> before the engine starts (find an exact
+<span class="tip" tabindex="0" data-tip="A short piece of vLLM source that must occur exactly once. The patch replaces it with its own text.">anchor</span> text, replace it),
+it <b>swaps vLLM functions at run time</b>, and it <b>passes engine settings</b> when it builds the engine. Some code also reads vLLM's private request state, so it
+<b>refuses any vLLM it was not checked against</b>. Dotted words have a short explanation: hover or tap them.</div>
+<p>Every patch now handles both releases. One helper, <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L542-L548"><code>_installed_vllm_release()</code></a>, reads
+the installed version as <code>(major, minor)</code>. The RADIO vision-encoder fill and the final LayerNorm patch pick their branch by which
+anchor text they find. The native-name loader and the engine settings pick it by version. Both releases meet at the same engine build,
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/vllm_worker.py#L829"><code>_load_model</code></a>, and differ only in the parameter names the RADIO fill
+writes and in two engine settings.</p>
+<h2>What each part does on each release</h2>
+<svg viewBox="0 0 940 540" role="img" aria-label="What each part of the vLLM integration does on 0.33 and on 0.34">
+<text class="h" x="14" y="22">PART OF THE vLLM INTEGRATION</text>
+<text class="tb" x="300" y="22">vLLM 0.33.0 · default image</text>
+<text class="tb" x="625" y="22">vLLM 0.34.0 · opt-in package set (#5377)</text>
+<rect class="same" x="14" y="36" width="14" height="12"/><text class="n" x="34" y="46">same on both</text>
+<rect class="chg" x="140" y="36" width="14" height="12"/><text class="n" x="160" y="46">this PR picks a different branch</text>
+<rect class="red" x="370" y="36" width="14" height="12"/><text class="n" x="390" y="46">refuses to run on 0.34 (page 2)</text>
+<text class="n" x="620" y="46">Underlined names link to the code.</text>
+<text class="t" x="14" y="92">Which vLLM is installed?</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L542-L548"><text x="14" y="108" text-anchor="start">_installed_vllm_release()</text></a>
+<rect class="chg" x="290" y="78" width="310" height="40" rx="6"/>
+<text class="m" x="300" y="94">(0, 33)</text>
+<rect class="chg" x="615" y="78" width="312" height="40" rx="6"/>
+<text class="m" x="625" y="94">(0, 34)</text>
+<text class="t" x="14" y="142">RADIO LayerScale fill</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L551"><text x="14" y="158" text-anchor="start">_patch_vllm_radio_layerscale_loader</text></a>
+<rect class="chg" x="290" y="128" width="310" height="40" rx="6"/>
+<text class="m" x="300" y="144">anchor: hand-written loader tail</text>
+<text class="m" x="300" y="160">fills ls1, ls2  ← initializer_factor (1.0)</text>
+<rect class="chg" x="615" y="128" width="312" height="40" rx="6"/>
+<text class="m" x="625" y="144">anchor: AutoWeightsLoader tail</text>
+<text class="m" x="625" y="160">fills lambda1 ← layerscale_value (1.0)</text>
+<text class="t" x="14" y="192">RADIO native names</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L737"><text x="14" y="208" text-anchor="start">_patch_vllm_radio_native_loader</text></a>
+<rect class="chg" x="290" y="178" width="310" height="40" rx="6"/>
+<text class="m" x="300" y="194">patch applies</text>
+<rect class="chg" x="615" y="178" width="312" height="40" rx="6"/>
+<text class="m" x="625" y="194">skipped: vLLM maps them itself</text>
+<text class="t" x="14" y="242">Final vision LayerNorm</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L890"><text x="14" y="258" text-anchor="start">_patch_vllm_radio_final_layernorm</text></a>
+<rect class="same" x="290" y="228" width="310" height="40" rx="6"/>
+<text class="m" x="300" y="244">same anchor, same edit</text>
+<rect class="same" x="615" y="228" width="312" height="40" rx="6"/>
+<text class="m" x="625" y="244">same anchor, same edit</text>
+<text class="t" x="14" y="292">Drafter keeps its modules</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/draft_utils.py#L95-L108"><text x="14" y="308" text-anchor="start">disable_draft_module_sharing</text></a>
+<rect class="chg" x="290" y="278" width="310" height="40" rx="6"/>
+<text class="m" x="300" y="294">rebind _should_share in 3 modules</text>
+<text class="m" x="300" y="310">+ no-op the legacy proposer</text>
+<rect class="chg" x="615" y="278" width="312" height="40" rx="6"/>
+<text class="m" x="625" y="294">rebind _should_share in 3 modules</text>
+<text class="m" x="625" y="310">legacy proposer gone → return</text>
+<text class="t" x="14" y="342">Engine kwargs added</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/vllm_worker.py#L166-L182"><text x="14" y="358" text-anchor="start">_engine_defaults_pinned_to_vllm_033</text></a>
+<rect class="chg" x="290" y="328" width="310" height="40" rx="6"/>
+<text class="m" x="300" y="344">numa_bind=False (already the default)</text>
+<text class="m" x="300" y="360">KV block size: 16 (vLLM default)</text>
+<rect class="chg" x="615" y="328" width="312" height="40" rx="6"/>
+<text class="m" x="625" y="344">numa_bind=False, extensible KV cache off</text>
+<text class="m" x="625" y="360">KV block size: 64 (vLLM default, not pinned)</text>
+<text class="t" x="14" y="392">Progress reader gate</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/progress_reader.py#L41"><text x="14" y="408" text-anchor="start">_PROGRESS_READ_VLLM_RELEASES</text></a>
+<rect class="same" x="290" y="378" width="310" height="40" rx="6"/>
+<text class="m" x="300" y="394">allowed</text>
+<rect class="same" x="615" y="378" width="312" height="40" rx="6"/>
+<text class="m" x="625" y="394">allowed (layout unchanged)</text>
+<text class="t" x="14" y="442">Packed capture gate</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L40"><text x="14" y="458" text-anchor="start">_PACKED_CAPTURE_VLLM_RELEASE</text></a>
+<rect class="same" x="290" y="428" width="310" height="40" rx="6"/>
+<text class="m" x="300" y="444">allowed</text>
+<rect class="red" x="615" y="428" width="312" height="40" rx="6"/>
+<text class="no" x="625" y="444">REFUSED: still (0, 33)  → C11</text>
+<text class="t" x="14" y="492">DSpark/DFlash refit gate</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/ecdd593015841fa0d46656b0ccd1d17ba6abf48b/nemo_rl/models/generation/vllm/patches.py#L126"><text x="14" y="508" text-anchor="start">main #5424, arrives with the merge</text></a>
+<rect class="same" x="290" y="478" width="310" height="40" rx="6"/>
+<text class="m" x="300" y="494">allowed</text>
+<rect class="red" x="615" y="478" width="312" height="40" rx="6"/>
+<text class="no" x="625" y="494">REFUSED: needs exactly &quot;0.33.0&quot;  → C11</text>
+</svg>
+<p>Where they meet: both releases build one engine in <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/vllm_worker.py#L569"><code>_load_model</code></a> and run the same patch list. After that point only three things differ: the RADIO parameter names (<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L1263"><code>ls1/ls2 vs lambda1</code></a>), the two engine settings, and vLLM's own KV block size.</p>
+<h2>The code, as pseudocode</h2>
+<p class="pclbl">Engine build, after</p>
+<pre class="pc"><span class="who"># vLLM worker actor, once at start-up</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/vllm_worker.py#L166">engine_defaults</a>(vllm_kwargs):
+<span class="add">    d = {"numa_bind": False}</span>                              <span class="cm"># 0.33's own default; NeMo-RL binds NUMA itself</span>
+<span class="add">    if <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L542">vllm_release()</a> >= (0, 34):</span>
+<span class="add">        d["enable_extensible_kv_cache"] = False</span>          <span class="cm"># 0.34 turns it on; keep KV in the sleep-mode pool</span>
+<span class="add">    return {k: v for k, v in d.items() if k not in vllm_kwargs}</span>  <span class="cm"># user's vllm_kwargs win</span>
+
+llm_kwargs = dict(model=..., enable_sleep_mode=True,
+<span class="add">                  **engine_defaults(vllm_kwargs),</span>
+                  **vllm_kwargs)                       <span class="cm"># block_size not pinned: 16 on 0.33, 64 on 0.34</span>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/vllm_worker.py#L844">create_engine</a>(llm_kwargs)</pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/vllm_worker.py#L166-L182"><code>_engine_defaults_pinned_to_vllm_033</code></a>, used at <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/vllm_worker.py#L829"><code>vllm_worker.py#L829</code></a>. vLLM defaults: <a href="https://github.com/vllm-project/vllm/blob/v0.33.0/vllm/config/cache.py#L185"><code>block size 16 (0.33)</code></a>, <a href="https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/config/cache.py#L185"><code>64 (0.34)</code></a>.</p>
+
+<p class="pclbl">RADIO LayerScale patch, after</p>
+<pre class="pc"><span class="who"># before the engine starts, on each worker's vLLM files</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L551">patch_layerscale</a>(radio_py):
+    if fill_033 in radio_py<span class="add"> or fill_034 in radio_py</span>: return        <span class="cm"># already patched</span>
+<span class="add">    if radio_py.count(<a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L606">anchor_034</a>) == 1:</span>               <span class="cm"># 0.34: AutoWeightsLoader tail</span>
+<span class="add">        if "_nemo_rl_loaded_layerscale" in radio_py: raise</span>  <span class="cm"># patched by another wording (C12)</span>
+<span class="add">        insert <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L610-L627">fill_034</a>; return</span>                     <span class="cm"># lambda1 ← layerscale_value, skip meta</span>
+    insert <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L651-L665">fill_033</a> at the 0.33 anchors              <span class="cm"># ls1/ls2 ← initializer_factor; raise if missing</span></pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/fec74469f22bf017632e3d2c579f85ff0d180a00/nemo_rl/models/generation/vllm/patches.py#L670-L700"><code>_patch_vllm_radio_layerscale_loader</code></a>; the 0.34 anchor sits in <a href="https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/model_executor/models/radio.py#L738-L740"><code>RadioModel.load_weights</code></a>.</p>
+
+<div class="warn"><b>So what.</b> On the default image nothing changes: the patched vLLM files come out byte for byte the same as on main.
+On the opt-in 0.34 set the patches apply and are safe to run twice (checked on the release sources, no GPU). Two things are still open:
+packed captured logprobs and DSpark/DFlash draft refit refuse 0.34 (<a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5293-gates-refuse-034.html">page 2</a>), and the 0.34
+RADIO fill has not yet run on a real model.</div>
+</div></body></html>
