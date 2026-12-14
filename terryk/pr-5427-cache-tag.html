@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5427 — why the new conversion cache key can name the wrong commit</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 14px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 16px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.good{color:var(--green)}.verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;
+  background:var(--surface);text-decoration:none;color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.bg{border-left:4px solid var(--dim);background:var(--surface);padding:6px 12px;margin:6px 0 14px;font-size:14px}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600}.pc .del{color:var(--red);text-decoration:line-through}
+.pc .cm{color:var(--dim)}.pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+ol.steps{padding-left:22px}ol.steps li{margin:3px 0}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .bad{fill:var(--surface);stroke:var(--red);stroke-width:1.8}
+svg .good{fill:var(--surface);stroke:var(--green);stroke-width:1.8}
+svg .t{fill:var(--text);font:12px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 12.5px -apple-system,sans-serif}
+svg .m{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .mr{fill:var(--red);font:bold 11.5px ui-monospace,Menlo,monospace}
+svg .mg{fill:var(--green);font:bold 11.5px ui-monospace,Menlo,monospace}
+svg .d{fill:var(--dim);font:11px -apple-system,sans-serif}
+svg .h{fill:var(--accent);font:bold 12px -apple-system,sans-serif}
+svg .ok{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .no{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .ln{stroke:var(--border);stroke-width:1}
+svg a text{text-decoration:underline;fill:var(--accent)}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>Why the new Megatron conversion cache key can name the wrong commit</h1>
+<p class="sub">Review explainer for <a href="https://github.com/NVIDIA-NeMo/RL/pull/5427">NVIDIA-NeMo/RL #5427</a>
+(bump Megatron-Bridge to <code>c945132</code>). RL permalinks pin the PR head <code>3a1ac32</code>; Bridge links pin <code>c945132</code>.</p>
+
+<div class="status"><dl>
+  <dt>Before</dt><dd>A converted model was cached under <code>&lt;model&gt;</code> only. After a Bridge bump renamed weight keys, runs loaded the old conversion and failed with a checkpoint <code>KeyError</code>.</dd>
+  <dt>This PR</dt><dd>Adds the Megatron-Bridge version to the folder name: <code>&lt;model&gt;__mbridge_&lt;version&gt;</code>, so a new Bridge converts again.</dd>
+  <dt>Status</dt><dd><span class="verdict open">Open: works in a plain git checkout, not in code snapshots or when git refuses the folder.</span> Fix proposed in review comment C1, not in the PR.</dd>
+</dl></div>
+
+<nav class="chain">
+  <span class="here">cache key</span>
+  <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5427-dcp-scripts.html">scripts missing the checkpoint fix</a>
+</nav>
+<p class="chainnote">Two pages on this PR's review, one bug each. This one: which commit the cache key really holds.</p>
+
+<p class="bg"><b>Background.</b> Before a Megatron run trains a Hugging Face model, NeMo-RL converts the HF weights to Megatron format once and caches the result under
+<code>$HF_HOME/nemo_rl/</code>. For a large MoE model this takes hours and a lot of disk. The cache folder name decides whether a later run reuses the conversion or makes a new one.
+Dotted words have a short explanation: hover or tap them.</p>
+
+<p>The PR builds the folder name in
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/nemo_rl/models/megatron/setup.py#L991"><code>validate_model_paths</code></a> from
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/nemo_rl/models/policy/utils.py#L528-L555"><code>get_megatron_conversion_cache_tag()</code></a>, which uses Bridge's
+<code>__version__</code>. Bridge makes that string as <code>"0.9.0"</code> plus <code>"+" + </code>the output of
+<a href="https://github.com/NVIDIA-NeMo/Megatron-Bridge/blob/c9451327102e19cffb8f7702425160e37e78c9d5/src/megatron/bridge/package_info.py#L31-L43"><code>git rev-parse --short HEAD</code>, run inside its own package folder</a>.
+If git fails, the suffix is silently left off. So the commit in the key is whichever git repo sits around the Bridge files, if any.</p>
+
+<svg viewBox="0 0 1000 418" role="img" aria-label="Three ways NeMo-RL runs, what git returns, the cache key, and what happens on two events">
+  <text class="h" x="14" y="20">How NeMo-RL is started</text>
+  <text class="h" x="254" y="20">git rev-parse in Bridge folder</text>
+  <text class="h" x="464" y="20">cache key (folder suffix)</text>
+  <text class="h" x="664" y="20">A · NeMo-RL commit only</text>
+  <text class="h" x="832" y="20">B · next Bridge bump</text>
+  <text class="d" x="664" y="35">should reuse the conversion</text>
+  <text class="d" x="832" y="35">should convert again</text>
+
+  <!-- row 1 -->
+  <rect class="box" x="10" y="46" width="980" height="78" rx="8"/>
+  <text class="tb" x="22" y="68">git checkout</text>
+  <text class="t" x="22" y="86">Bridge submodule has</text>
+  <text class="t" x="22" y="102">its own .git</text>
+  <text class="t" x="254" y="68">finds the Bridge repo</text>
+  <text class="m" x="254" y="88">→ c945132</text>
+  <text class="mg" x="464" y="78">mbridge_0.9.0_c945132</text>
+  <text class="ok" x="664" y="78">✓ reuses</text>
+  <text class="ok" x="832" y="78">✓ converts again</text>
+
+  <!-- row 2 -->
+  <rect class="bad" x="10" y="134" width="980" height="96" rx="8"/>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/tools/code_snapshot.sh#L56"><text class="tb" x="22" y="156">code snapshot</text></a>
+  <text class="t" x="22" y="174">copied files, no .git,</text>
+  <text class="t" x="22" y="190">inside the NeMo-RL folder</text>
+  <text class="d" x="22" y="208">the Nemotron-3 Gym launchers</text>
+  <text class="t" x="254" y="156">walks up, finds NeMo-RL</text>
+  <text class="mr" x="254" y="176">→ 3a1ac32 (NeMo-RL!)</text>
+  <text class="mr" x="464" y="166">mbridge_0.9.0_3a1ac32</text>
+  <text class="d" x="464" y="184">changes with every</text>
+  <text class="d" x="464" y="198">NeMo-RL commit</text>
+  <text class="no" x="664" y="160">✗ converts again</text>
+  <text class="d" x="664" y="178">hours of work, and the</text>
+  <text class="d" x="664" y="192">old folder is left behind</text>
+  <text class="ok" x="832" y="160">✓ converts again</text>
+  <text class="d" x="832" y="178">(the bump is also a</text>
+  <text class="d" x="832" y="192">NeMo-RL commit)</text>
+
+  <!-- row 3 -->
+  <rect class="bad" x="10" y="240" width="980" height="96" rx="8"/>
+  <text class="tb" x="22" y="262">git refuses the folder</text>
+  <text class="t" x="22" y="280">files owned by another user:</text>
+  <text class="t" x="22" y="296">root in a container, or the</text>
+  <a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/docker/Dockerfile#L875"><text class="t" x="22" y="312">image's runtime user</text></a>
+  <text class="t" x="254" y="262">"dubious ownership" error</text>
+  <text class="mr" x="254" y="282">→ suffix silently dropped</text>
+  <text class="mr" x="464" y="272">mbridge_0.9.0</text>
+  <text class="d" x="464" y="290">same for every Bridge</text>
+  <text class="d" x="464" y="304">commit in release 0.9.0</text>
+  <text class="ok" x="664" y="272">✓ reuses</text>
+  <text class="no" x="832" y="266">✗ loads the old</text>
+  <text class="no" x="832" y="282">conversion</text>
+  <text class="d" x="832" y="300">checkpoint KeyError:</text>
+  <text class="d" x="832" y="314">the bug this PR fixes</text>
+
+  <!-- row 4: proposed -->
+  <rect class="good" x="10" y="346" width="980" height="62" rx="8" stroke-dasharray="6 4"/>
+  <text class="tb" x="22" y="368">proposed fix (C1)</text>
+  <text class="t" x="22" y="386">any of the three setups</text>
+  <text class="t" x="254" y="368">no git: hash Bridge's</text>
+  <text class="t" x="254" y="386">1,050 source files</text>
+  <text class="mg" x="464" y="378">mbridge_0.9.0_c3cc2cc71571</text>
+  <text class="ok" x="664" y="378">✓ reuses</text>
+  <text class="ok" x="832" y="378">✓ converts again</text>
+</svg>
+<p class="d" style="color:var(--dim);font-size:12.5px;margin-top:-6px">Commit <code>3a1ac32</code> is this PR's head; <code>c945132</code> is the pinned Bridge. The hash <code>c3cc2cc71571</code> is the real first 12 hex digits of sha256 over the contents of Bridge's <code>.py</code> files at <code>c945132</code>, sorted by path. Red border = wrong key; green = right.</p>
+
+<ol class="steps">
+  <li><a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/tools/code_snapshot.sh#L72-L81">code_snapshot.sh</a> copies only the files git tracks, so the snapshot's Bridge folder has no <code>.git</code>. The snapshot sits under <code>$PROJECT_ROOT/code_snapshots/</code>, inside NeMo-RL's own repo.</li>
+  <li>Bridge's <a href="https://github.com/NVIDIA-NeMo/Megatron-Bridge/blob/c9451327102e19cffb8f7702425160e37e78c9d5/src/megatron/bridge/package_info.py#L31-L43">package_info.py</a> runs git there. Git walks up the folders, finds NeMo-RL's repo, and returns NeMo-RL's commit.</li>
+  <li>When git refuses a folder owned by another user, the same code catches the error and leaves the suffix off. CI marks only <code>/opt/nemo-rl</code> and Gym as safe (<a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/.github/actions/test-template/action.yml#L248-L249">action.yml</a>), not Bridge.</li>
+  <li>The docs promise "Upgrading Megatron-Bridge therefore converts the model again" (<a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/docs/design-docs/training-backends.md#L129">training-backends.md</a>). That is true only in row 1.</li>
+</ol>
+
+<h2>The fix, as pseudocode (proposed, not in the PR)</h2>
+<p class="where"><b>Where the fix lands: NeMo-RL only,</b> in <a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/nemo_rl/models/policy/utils.py#L528-L555"><code>get_megatron_conversion_cache_tag()</code></a>, plus one unit test and the docs line. <b>No Bridge change:</b> the key stops depending on Bridge's version string.</p>
+<p class="pclbl">This PR</p>
+<pre class="pc"><span class="who"># Megatron worker, while picking the converted-checkpoint folder</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/nemo_rl/models/policy/utils.py#L528">get_megatron_conversion_cache_tag</a>():
+    version = <a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/nemo_rl/models/policy/utils.py#L537">bridge.__version__</a>                <span class="cm"># "0.9.0+&lt;whatever git returns&gt;", or "0.9.0"</span>
+    return "mbridge_" + clean(version)              <span class="cm"># "mbridge_0.9.0_3a1ac32" in a snapshot</span></pre>
+<p class="pclbl">After the fix</p>
+<pre class="pc"><span class="who"># Megatron worker, while picking the converted-checkpoint folder</span>
+def get_megatron_conversion_cache_tag():
+<span class="del">    version = bridge.__version__</span>
+<span class="add">    release = package_info.__shortversion__</span>          <span class="cm"># "0.9.0", no git involved</span>
+<span class="add">    digest = sha256(Bridge src/**/*.py contents, by path)</span>      <span class="cm"># same files → same key, wherever they sit</span>
+<span class="add">    return f"mbridge_{release}_{digest[:12]}"</span>     <span class="cm"># "mbridge_0.9.0_c3cc2cc71571"</span></pre>
+<p class="pcref">Test: put a fake Bridge inside another git repo and check the key has no outer-repo commit; two different Bridge sources must give two keys. Hashing all 1,050 files took about 2 s here, once per run.</p>
+<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5427">review comment C1 — nemo_rl/models/policy/utils.py:537</a></p>
+
+<div class="warn"><b>So what.</b> Nothing breaks on this bump: any key differs from the old folder that had no key. The cost lands now on snapshot runs (the Nemotron-3 Gym launch scripts), which convert the model again after every NeMo-RL commit, possibly for hours each time, and leave old folders behind. The break lands on the next Bridge bump inside release 0.9.0 wherever git refuses the folder: the run loads a conversion written by the older Bridge, the same <code>KeyError</code> this PR set out to fix.</div>
+
+</div>
+</body>
+</html>
