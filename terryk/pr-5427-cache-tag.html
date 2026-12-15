@@ -104,7 +104,7 @@ Dotted words have a short explanation: hover or tap them.</p>
 <a href="https://github.com/NVIDIA-NeMo/Megatron-Bridge/blob/c9451327102e19cffb8f7702425160e37e78c9d5/src/megatron/bridge/package_info.py#L31-L43"><code>git rev-parse --short HEAD</code>, run inside its own package folder</a>.
 If git fails, the suffix is silently left off. So the commit in the key is whichever git repo sits around the Bridge files, if any.</p>
 
-<svg viewBox="0 0 1000 418" role="img" aria-label="Three ways NeMo-RL runs, what git returns, the cache key, and what happens on two events">
+<svg viewBox="0 0 1000 446" role="img" aria-label="Three ways NeMo-RL runs, what git returns, the cache key, and what happens on two events">
   <text class="h" x="14" y="20">How NeMo-RL is started</text>
   <text class="h" x="254" y="20">git rev-parse in Bridge folder</text>
   <text class="h" x="464" y="20">cache key (folder suffix)</text>
@@ -160,16 +160,22 @@ If git fails, the suffix is silently left off. So the commit in the key is which
   <text class="d" x="832" y="314">the bug this PR fixes</text>
 
   <!-- row 4: proposed -->
-  <rect class="good" x="10" y="346" width="980" height="62" rx="8" stroke-dasharray="6 4"/>
+  <rect class="good" x="10" y="346" width="980" height="90" rx="8" stroke-dasharray="6 4"/>
   <text class="tb" x="22" y="368">proposed fix (C1)</text>
-  <text class="t" x="22" y="386">any of the three setups</text>
-  <text class="t" x="254" y="368">no git: hash Bridge's</text>
-  <text class="t" x="254" y="386">1,050 source files</text>
-  <text class="mg" x="464" y="378">mbridge_0.9.0_c3cc2cc71571</text>
+  <text class="t" x="22" y="386">two modes only</text>
+  <text class="t" x="254" y="368">Bridge has its own .git:</text>
+  <text class="t" x="254" y="386">use its commit</text>
+  <text class="t" x="254" y="408">no Bridge .git (snapshot):</text>
+  <text class="t" x="254" y="424">release only, no git</text>
+  <text class="mg" x="464" y="378">mbridge_0.9.0_c945132</text>
+  <text class="mg" x="464" y="416">mbridge_0.9.0</text>
   <text class="ok" x="664" y="378">✓ reuses</text>
+  <text class="ok" x="664" y="416">✓ reuses</text>
   <text class="ok" x="832" y="378">✓ converts again</text>
+  <text class="d" x="832" y="410">reuses within release</text>
+  <text class="d" x="832" y="424">0.9.0 (accepted)</text>
 </svg>
-<p class="d" style="color:var(--dim);font-size:12.5px;margin-top:-6px">Commit <code>3a1ac32</code> is this PR's head; <code>c945132</code> is the pinned Bridge. The hash <code>c3cc2cc71571</code> is the real first 12 hex digits of sha256 over the contents of Bridge's <code>.py</code> files at <code>c945132</code>, sorted by path. Red border = wrong key; green = right.</p>
+<p class="d" style="color:var(--dim);font-size:12.5px;margin-top:-6px">Commit <code>3a1ac32</code> is this PR's head; <code>c945132</code> is the pinned Bridge. Red border = wrong key; green = right.</p>
 
 <ol class="steps">
   <li><a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/tools/code_snapshot.sh#L72-L81">code_snapshot.sh</a> copies only the files git tracks, so the snapshot's Bridge folder has no <code>.git</code>. The snapshot sits under <code>$PROJECT_ROOT/code_snapshots/</code>, inside NeMo-RL's own repo.</li>
@@ -179,7 +185,7 @@ If git fails, the suffix is silently left off. So the commit in the key is which
 </ol>
 
 <h2>The fix, as pseudocode (proposed, not in the PR)</h2>
-<p class="where"><b>Where the fix lands: NeMo-RL only,</b> in <a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/nemo_rl/models/policy/utils.py#L528-L555"><code>get_megatron_conversion_cache_tag()</code></a>, plus one unit test and the docs line. <b>No Bridge change:</b> the key stops depending on Bridge's version string.</p>
+<p class="where"><b>Where the fix lands: NeMo-RL only,</b> in <a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/nemo_rl/models/policy/utils.py#L528-L555"><code>get_megatron_conversion_cache_tag()</code></a>, plus two unit tests and the docs line. <b>No Bridge change.</b> Two modes: Bridge's own commit when Bridge has its own <code>.git</code>, otherwise the release alone. Without a <code>.git</code>, Bridge commits in one release share a conversion; that beats a new conversion on every NeMo-RL commit.</p>
 <p class="pclbl">This PR</p>
 <pre class="pc"><span class="who"># Megatron worker, while picking the converted-checkpoint folder</span>
 def <a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b852bc7f1c0f1/nemo_rl/models/policy/utils.py#L528">get_megatron_conversion_cache_tag</a>():
@@ -189,13 +195,16 @@ def <a href="https://github.com/NVIDIA-NeMo/RL/blob/3a1ac32d0564aa73f8ba73cf0c3b
 <pre class="pc"><span class="who"># Megatron worker, while picking the converted-checkpoint folder</span>
 def get_megatron_conversion_cache_tag():
 <span class="del">    version = bridge.__version__</span>
-<span class="add">    release = package_info.__shortversion__</span>          <span class="cm"># "0.9.0", no git involved</span>
-<span class="add">    digest = sha256(Bridge src/**/*.py contents, by path)</span>      <span class="cm"># same files → same key, wherever they sit</span>
-<span class="add">    return f"mbridge_{release}_{digest[:12]}"</span>     <span class="cm"># "mbridge_0.9.0_c3cc2cc71571"</span></pre>
-<p class="pcref">Test: put a fake Bridge inside another git repo and check the key has no outer-repo commit; two different Bridge sources must give two keys. Hashing all 1,050 files took about 2 s here, once per run.</p>
+<span class="add">    release = package_info.__shortversion__</span>             <span class="cm"># "0.9.0", no git involved</span>
+<span class="add">    repo = bridge_src.parents[2]</span>                        <span class="cm"># src/megatron/bridge → Megatron-Bridge root</span>
+<span class="add">    if (repo / ".git").exists():</span>                     <span class="cm"># only Bridge's OWN .git; never walk up to NeMo-RL</span>
+<span class="add">        sha = git -c safe.directory=* -C repo rev-parse --short HEAD</span>
+<span class="add">        if sha: return f"mbridge_{release}_{sha}"</span>   <span class="cm"># git checkout: "mbridge_0.9.0_c945132"</span>
+<span class="add">    return f"mbridge_{release}"</span>                       <span class="cm"># snapshot: "mbridge_0.9.0"</span></pre>
+<p class="pcref">Tests: a fake Bridge with its own <code>.git</code> gives its commit; a fake Bridge inside another git repo, with no <code>.git</code> of its own, gives exactly <code>mbridge_0.9.0</code>.</p>
 <p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5427#discussion_r4921123442">review comment C1 — nemo_rl/models/policy/utils.py:537</a></p>
 
-<div class="warn"><b>So what.</b> Nothing breaks on this bump: any key differs from the old folder that had no key. The cost lands now on snapshot runs (the Nemotron-3 Gym launch scripts), which convert the model again after every NeMo-RL commit, possibly for hours each time, and leave old folders behind. The break lands on the next Bridge bump inside release 0.9.0 wherever git refuses the folder: the run loads a conversion written by the older Bridge, the same <code>KeyError</code> this PR set out to fix.</div>
+<div class="warn"><b>So what.</b> Nothing breaks on this bump: any key differs from the old folder that had no key. The cost lands now on snapshot runs (the Nemotron-3 Gym launch scripts): with this PR they convert the model again after every NeMo-RL commit, possibly for hours each time, and leave old folders behind. The break lands on the next Bridge bump inside release 0.9.0 wherever git refuses the folder: the run loads a conversion written by the older Bridge, the same <code>KeyError</code> this PR set out to fix.</div>
 
 </div>
 </body>
