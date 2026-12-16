@@ -49,6 +49,8 @@ svg .note{fill:var(--dim);font:11.5px -apple-system,sans-serif}
 svg .hdr{fill:var(--accent);font:bold 12.5px -apple-system,sans-serif}
 svg .cell{stroke:var(--border);stroke-width:1}
 svg .c1{fill:var(--accent);opacity:.35}svg .c2{fill:var(--orange);opacity:.4}svg .c3{fill:var(--purple);opacity:.4}
+svg .pad{fill:var(--surface2);stroke:var(--border);stroke-dasharray:2 2}
+svg .numd{fill:var(--dim);font:11px ui-monospace,Menlo,monospace}
 svg .num{fill:var(--text);font:bold 11px ui-monospace,Menlo,monospace}
 svg .good{fill:var(--green);font:bold 12.5px ui-monospace,Menlo,monospace}
 svg .bad{fill:var(--red);font:bold 12.5px ui-monospace,Menlo,monospace}
@@ -110,7 +112,12 @@ decides, inside the loss, which rows to keep. It returns that as a
 <span class="tip" tabindex="0" data-tip="SEQ_LOGPROB_KEEP_MASK_KEY: a Python list with one 1.0 (keep) or 0.0 (drop) per row the loss saw, in the order it saw them.">keep mask</span>: one number per row of the microbatch it just saw.
 The PR copies that onto the MTP tokens through a
 <span class="tip" tabindex="0" data-tip="MTPRowGradMask: holds row_ids (row number at every token position, 0 for packing padding) and, after the loss runs, sets a per-token mask that Megatron-LM's MTPLossGradMask applies to MTP gradients.">row mask</span>,
-which needs every MTP token to carry the number of its row. Dotted words have a short explanation: hover or tap them.</div>
+which needs every MTP token to carry the number of its row. Dotted words have a short explanation: hover or tap them.
+<br><br><b>Words used here.</b> A <b>row</b> is one sequence (one prompt plus its response).
+Sequences have different lengths, so the batch is stored as a rectangle: each row is padded to the longest one (grey cells below).
+A <b>row id</b> is just the row's number, 1 to 6, written on every position of that row. It is not a token id; it only says which row a token came from.
+A <b>microbatch</b> of 2 is two rows stacked, still a rectangle. With sequence packing on, <code>process_microbatch</code> later joins those rows end to end into one strip and drops the padding,
+so a token's position no longer says which row it came from. That is why each token carries its row id.</div>
 
 <p>The worker numbers the rows <b>once, for the whole step</b>
 (<a href="https://github.com/NVIDIA-NeMo/RL/blob/2b1af898348bb08400d4871a0f4d930f4b36182c/nemo_rl/models/policy/workers/megatron_policy_worker.py#L1500-L1502">train</a>,
@@ -129,7 +136,7 @@ Only the first microbatch's numbers fit.</p>
   <rect class="cell c1" x="560" y="8" width="14" height="12"/><text class="note" x="580" y="18">microbatch 1</text>
   <rect class="cell c2" x="660" y="8" width="14" height="12"/><text class="note" x="680" y="18">microbatch 2</text>
   <rect class="cell c3" x="760" y="8" width="14" height="12"/><text class="note" x="780" y="18">microbatch 3</text>
-  <text class="note" x="560" y="36">number in a cell = row id on that token</text>
+  <text class="note" x="560" y="36">number = which row the token is in, not a token id</text>
 
   <!-- panel 1 -->
   <text class="hdr" x="16" y="22">① worker numbers rows once per step</text>
@@ -139,43 +146,85 @@ Only the first microbatch's numbers fit.</p>
     <text class="note" x="16" y="136">row 4</text><text class="note" x="16" y="158">row 5</text><text class="note" x="16" y="180">row 6</text>
   </g>
   <g id="grid1">
-    <!-- 6 rows x 5 tokens; cell width 22 -->
-    <rect class="cell c1" x="60" y="58" width="22" height="16"/><rect class="cell c1" x="84" y="58" width="22" height="16"/><rect class="cell c1" x="108" y="58" width="22" height="16"/><rect class="cell c1" x="132" y="58" width="22" height="16"/><rect class="cell c1" x="156" y="58" width="22" height="16"/>
-    <text class="num" x="67" y="70">1</text><text class="num" x="91" y="70">1</text><text class="num" x="115" y="70">1</text><text class="num" x="139" y="70">1</text><text class="num" x="163" y="70">1</text>
-    <rect class="cell c1" x="60" y="80" width="22" height="16"/><rect class="cell c1" x="84" y="80" width="22" height="16"/><rect class="cell c1" x="108" y="80" width="22" height="16"/><rect class="cell c1" x="132" y="80" width="22" height="16"/><rect class="cell c1" x="156" y="80" width="22" height="16"/>
-    <text class="num" x="67" y="92">2</text><text class="num" x="91" y="92">2</text><text class="num" x="115" y="92">2</text><text class="num" x="139" y="92">2</text><text class="num" x="163" y="92">2</text>
-    <rect class="cell c2" x="60" y="102" width="22" height="16"/><rect class="cell c2" x="84" y="102" width="22" height="16"/><rect class="cell c2" x="108" y="102" width="22" height="16"/><rect class="cell c2" x="132" y="102" width="22" height="16"/><rect class="cell c2" x="156" y="102" width="22" height="16"/>
-    <text class="num" x="67" y="114">3</text><text class="num" x="91" y="114">3</text><text class="num" x="115" y="114">3</text><text class="num" x="139" y="114">3</text><text class="num" x="163" y="114">3</text>
-    <rect class="cell c2" x="60" y="124" width="22" height="16"/><rect class="cell c2" x="84" y="124" width="22" height="16"/><rect class="cell c2" x="108" y="124" width="22" height="16"/><rect class="cell c2" x="132" y="124" width="22" height="16"/><rect class="cell c2" x="156" y="124" width="22" height="16"/>
-    <text class="num" x="67" y="136">4</text><text class="num" x="91" y="136">4</text><text class="num" x="115" y="136">4</text><text class="num" x="139" y="136">4</text><text class="num" x="163" y="136">4</text>
-    <rect class="cell c3" x="60" y="146" width="22" height="16"/><rect class="cell c3" x="84" y="146" width="22" height="16"/><rect class="cell c3" x="108" y="146" width="22" height="16"/><rect class="cell c3" x="132" y="146" width="22" height="16"/><rect class="cell c3" x="156" y="146" width="22" height="16"/>
-    <text class="num" x="67" y="158">5</text><text class="num" x="91" y="158">5</text><text class="num" x="115" y="158">5</text><text class="num" x="139" y="158">5</text><text class="num" x="163" y="158">5</text>
-    <rect class="cell c3" x="60" y="168" width="22" height="16"/><rect class="cell c3" x="84" y="168" width="22" height="16"/><rect class="cell c3" x="108" y="168" width="22" height="16"/><rect class="cell c3" x="132" y="168" width="22" height="16"/><rect class="cell c3" x="156" y="168" width="22" height="16"/>
-    <text class="num" x="67" y="180">6</text><text class="num" x="91" y="180">6</text><text class="num" x="115" y="180">6</text><text class="num" x="139" y="180">6</text><text class="num" x="163" y="180">6</text>
+    <!-- 6 rows x 5 positions; grey = padding -->
+    <rect class="cell c1" x="60" y="58" width="22" height="16"/><text class="num" x="67" y="70">1</text>
+    <rect class="cell c1" x="84" y="58" width="22" height="16"/><text class="num" x="91" y="70">1</text>
+    <rect class="cell c1" x="108" y="58" width="22" height="16"/><text class="num" x="115" y="70">1</text>
+    <rect class="cell c1" x="132" y="58" width="22" height="16"/><text class="num" x="139" y="70">1</text>
+    <rect class="cell c1" x="156" y="58" width="22" height="16"/><text class="num" x="163" y="70">1</text>
+    <rect class="cell c1" x="60" y="80" width="22" height="16"/><text class="num" x="67" y="92">2</text>
+    <rect class="cell c1" x="84" y="80" width="22" height="16"/><text class="num" x="91" y="92">2</text>
+    <rect class="cell c1" x="108" y="80" width="22" height="16"/><text class="num" x="115" y="92">2</text>
+    <rect class="cell pad" x="132" y="80" width="22" height="16"/><text class="numd" x="139" y="92">2</text>
+    <rect class="cell pad" x="156" y="80" width="22" height="16"/><text class="numd" x="163" y="92">2</text>
+    <rect class="cell c2" x="60" y="102" width="22" height="16"/><text class="num" x="67" y="114">3</text>
+    <rect class="cell c2" x="84" y="102" width="22" height="16"/><text class="num" x="91" y="114">3</text>
+    <rect class="cell c2" x="108" y="102" width="22" height="16"/><text class="num" x="115" y="114">3</text>
+    <rect class="cell c2" x="132" y="102" width="22" height="16"/><text class="num" x="139" y="114">3</text>
+    <rect class="cell pad" x="156" y="102" width="22" height="16"/><text class="numd" x="163" y="114">3</text>
+    <rect class="cell c2" x="60" y="124" width="22" height="16"/><text class="num" x="67" y="136">4</text>
+    <rect class="cell c2" x="84" y="124" width="22" height="16"/><text class="num" x="91" y="136">4</text>
+    <rect class="cell pad" x="108" y="124" width="22" height="16"/><text class="numd" x="115" y="136">4</text>
+    <rect class="cell pad" x="132" y="124" width="22" height="16"/><text class="numd" x="139" y="136">4</text>
+    <rect class="cell pad" x="156" y="124" width="22" height="16"/><text class="numd" x="163" y="136">4</text>
+    <rect class="cell c3" x="60" y="146" width="22" height="16"/><text class="num" x="67" y="158">5</text>
+    <rect class="cell c3" x="84" y="146" width="22" height="16"/><text class="num" x="91" y="158">5</text>
+    <rect class="cell c3" x="108" y="146" width="22" height="16"/><text class="num" x="115" y="158">5</text>
+    <rect class="cell c3" x="132" y="146" width="22" height="16"/><text class="num" x="139" y="158">5</text>
+    <rect class="cell c3" x="156" y="146" width="22" height="16"/><text class="num" x="163" y="158">5</text>
+    <rect class="cell c3" x="60" y="168" width="22" height="16"/><text class="num" x="67" y="180">6</text>
+    <rect class="cell c3" x="84" y="168" width="22" height="16"/><text class="num" x="91" y="180">6</text>
+    <rect class="cell c3" x="108" y="168" width="22" height="16"/><text class="num" x="115" y="180">6</text>
+    <rect class="cell pad" x="132" y="168" width="22" height="16"/><text class="numd" x="139" y="180">6</text>
+    <rect class="cell pad" x="156" y="168" width="22" height="16"/><text class="numd" x="163" y="180">6</text>
   </g>
-  <text class="note" x="16" y="206">mtp_row_ids [6, 5]</text><text class="note" x="16" y="222">(6 rows × 5 tokens), values 1..6</text>
+  <text class="note" x="16" y="206">mtp_row_ids: 6 rows × 5 positions</text><text class="note" x="16" y="222">one row = one sequence</text><text class="note" x="16" y="238">grey = padding to the longest row</text>
 
   <path class="arr" d="M190 120 L238 120 M232 115 L238 120 L232 125"/>
 
   <!-- panel 2 -->
   <text class="hdr" x="250" y="56">② slice into 3 microbatches of 2</text>
   <a href="https://github.com/NVIDIA-NeMo/RL/blob/2b1af898348bb08400d4871a0f4d930f4b36182c/nemo_rl/distributed/batched_data_dict.py#L1148-L1149"><text x="250" y="74">batched_data_dict.py L1148-1149</text></a>
-  <text class="note" x="250" y="96">mb 1</text>
-  <rect class="cell c1" x="290" y="84" width="22" height="16"/><text class="num" x="297" y="96">1</text>
-  <rect class="cell c1" x="314" y="84" width="22" height="16"/><text class="num" x="321" y="96">2</text>
-  <text class="good" x="346" y="97">ids 1, 2</text>
-  <text class="note" x="250" y="130">mb 2</text>
-  <rect class="cell c2" x="290" y="118" width="22" height="16"/><text class="num" x="297" y="130">3</text>
-  <rect class="cell c2" x="314" y="118" width="22" height="16"/><text class="num" x="321" y="130">4</text>
-  <text class="bad" x="346" y="131">ids 3, 4</text>
-  <text class="note" x="250" y="164">mb 3</text>
-  <rect class="cell c3" x="290" y="152" width="22" height="16"/><text class="num" x="297" y="164">5</text>
-  <rect class="cell c3" x="314" y="152" width="22" height="16"/><text class="num" x="321" y="164">6</text>
-  <text class="bad" x="346" y="165">ids 5, 6</text>
-  <text class="note" x="250" y="190">one cell = one row here</text>
-  <text class="note" x="250" y="206">not renumbered: mb 2 is 3, 4</text>
+  <text class="note" x="250" y="102">mb 1</text>
+  <rect class="cell c1" x="286" y="84" width="16" height="14"/><text class="num" x="290" y="95">1</text>
+  <rect class="cell c1" x="304" y="84" width="16" height="14"/><text class="num" x="308" y="95">1</text>
+  <rect class="cell c1" x="322" y="84" width="16" height="14"/><text class="num" x="326" y="95">1</text>
+  <rect class="cell c1" x="340" y="84" width="16" height="14"/><text class="num" x="344" y="95">1</text>
+  <rect class="cell c1" x="358" y="84" width="16" height="14"/><text class="num" x="362" y="95">1</text>
+  <rect class="cell c1" x="286" y="100" width="16" height="14"/><text class="num" x="290" y="111">2</text>
+  <rect class="cell c1" x="304" y="100" width="16" height="14"/><text class="num" x="308" y="111">2</text>
+  <rect class="cell c1" x="322" y="100" width="16" height="14"/><text class="num" x="326" y="111">2</text>
+  <rect class="cell pad" x="340" y="100" width="16" height="14"/><text class="numd" x="344" y="111">2</text>
+  <rect class="cell pad" x="358" y="100" width="16" height="14"/><text class="numd" x="362" y="111">2</text>
+  <text class="good" x="384" y="104">ids 1, 2</text>
+  <text class="note" x="250" y="144">mb 2</text>
+  <rect class="cell c2" x="286" y="126" width="16" height="14"/><text class="num" x="290" y="137">3</text>
+  <rect class="cell c2" x="304" y="126" width="16" height="14"/><text class="num" x="308" y="137">3</text>
+  <rect class="cell c2" x="322" y="126" width="16" height="14"/><text class="num" x="326" y="137">3</text>
+  <rect class="cell c2" x="340" y="126" width="16" height="14"/><text class="num" x="344" y="137">3</text>
+  <rect class="cell pad" x="358" y="126" width="16" height="14"/><text class="numd" x="362" y="137">3</text>
+  <rect class="cell c2" x="286" y="142" width="16" height="14"/><text class="num" x="290" y="153">4</text>
+  <rect class="cell c2" x="304" y="142" width="16" height="14"/><text class="num" x="308" y="153">4</text>
+  <rect class="cell pad" x="322" y="142" width="16" height="14"/><text class="numd" x="326" y="153">4</text>
+  <rect class="cell pad" x="340" y="142" width="16" height="14"/><text class="numd" x="344" y="153">4</text>
+  <rect class="cell pad" x="358" y="142" width="16" height="14"/><text class="numd" x="362" y="153">4</text>
+  <text class="bad" x="384" y="146">ids 3, 4</text>
+  <text class="note" x="250" y="186">mb 3</text>
+  <rect class="cell c3" x="286" y="168" width="16" height="14"/><text class="num" x="290" y="179">5</text>
+  <rect class="cell c3" x="304" y="168" width="16" height="14"/><text class="num" x="308" y="179">5</text>
+  <rect class="cell c3" x="322" y="168" width="16" height="14"/><text class="num" x="326" y="179">5</text>
+  <rect class="cell c3" x="340" y="168" width="16" height="14"/><text class="num" x="344" y="179">5</text>
+  <rect class="cell c3" x="358" y="168" width="16" height="14"/><text class="num" x="362" y="179">5</text>
+  <rect class="cell c3" x="286" y="184" width="16" height="14"/><text class="num" x="290" y="195">6</text>
+  <rect class="cell c3" x="304" y="184" width="16" height="14"/><text class="num" x="308" y="195">6</text>
+  <rect class="cell c3" x="322" y="184" width="16" height="14"/><text class="num" x="326" y="195">6</text>
+  <rect class="cell pad" x="340" y="184" width="16" height="14"/><text class="numd" x="344" y="195">6</text>
+  <rect class="cell pad" x="358" y="184" width="16" height="14"/><text class="numd" x="362" y="195">6</text>
+  <text class="bad" x="384" y="188">ids 5, 6</text>
+  <text class="note" x="250" y="222">same rows, cut into groups of 2</text>
+  <text class="note" x="250" y="238">not renumbered: mb 2 is 3, 4</text>
 
-  <path class="arrb" d="M418 126 L484 126 M478 121 L484 126 L478 131"/>
+  <path class="arrb" d="M450 126 L484 126 M478 121 L484 126 L478 131"/>
 
   <!-- panel 3 -->
   <rect class="badbox" x="490" y="48" width="396" height="168" rx="8"/>
