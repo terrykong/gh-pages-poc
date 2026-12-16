@@ -1,0 +1,162 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5788 — How the Rubin build installs a different torch and Triton into the worker venvs</title><style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 14px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 16px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700} .verdict.good{color:var(--green)} .verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;
+  background:var(--surface);text-decoration:none;color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.bg{border-left:4px solid var(--dim);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px}
+.warn{border-left:3px solid var(--red);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.hl{border-left:3px solid var(--accent);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+.pc,.diff{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add,.diff .add{color:var(--green);font-weight:600} .pc .del,.diff .del{color:var(--red);text-decoration:line-through}
+.diff .del{text-decoration:none} .diff .hunk{color:var(--accent)}
+.pc .cm{color:var(--dim)} .pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+table{border-collapse:collapse;font-size:13.5px;margin:8px 0} td,th{border:1px solid var(--border);padding:4px 9px;text-align:left;vertical-align:top}
+th{background:var(--surface2)}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.3}
+svg .dash{fill:none;stroke:var(--dim);stroke-width:1.2;stroke-dasharray:5 4}
+svg .t{fill:var(--text);font:12.5px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .m{fill:var(--text);font:12px ui-monospace,Menlo,monospace}
+svg .n{fill:var(--dim);font:11.5px -apple-system,sans-serif}
+svg .h{fill:var(--accent);font:bold 12.5px -apple-system,sans-serif}
+svg .same{fill:var(--dim);opacity:.18;stroke:var(--dim)}
+svg .chg{fill:var(--green);opacity:.25;stroke:var(--green)}
+svg .bad{fill:var(--red);opacity:.3;stroke:var(--red);stroke-width:1.6}
+svg .ok{fill:var(--green)} svg .er{fill:var(--red)} svg .or{fill:var(--orange)}
+svg .arr{stroke:var(--dim);stroke-width:1.4;fill:none;marker-end:url(#ah)}
+svg .arrr{stroke:var(--red);stroke-width:1.6;fill:none;marker-end:url(#ahr)}
+svg a text{text-decoration:underline;fill:var(--accent)}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head><body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>How the Rubin build installs a different torch and Triton into the worker venvs</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5788">NVIDIA-NeMo/RL #5788</a> (stacked on <a href="https://github.com/NVIDIA-NeMo/RL/pull/5632">#5632</a>, vLLM 0.35) · all links pinned to <code>e0ffece85e</code></p>
+<div class="status"><dl>
+<dt>Before</dt><dd>Every worker venv in the image held exactly what <code>uv.lock</code> pins. There was no way to build an image for Rubin (VR200) GPUs, which need a newer CUDA, torch and Triton than the lock has.</dd>
+<dt>This PR</dt><dd>Adds an opt-in build argument that installs a folder of per-extra package lists over the locked packages, plus the Rubin folder.</dd>
+<dt>Status</dt><dd><span class="verdict open">Open in review.</span> The default image keeps the locked packages. In the Rubin set, Automodel's file misses one package (<a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5788-fla-triton-crash.html">page 2</a>), and the Rubin build and run proof is still to come.</dd>
+</dl></div>
+<nav class="chain"><span class="here">1 · what the build arg does</span><a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5788-fla-triton-crash.html">2 · Automodel crash on Rubin</a></nav><p class="chainnote">Two pages on this PR, one question each.</p>
+<div class="bg">NeMo-RL runs each kind of Ray actor in its own Python venv (a vLLM engine, a Megatron trainer, an Automodel trainer). The image builds all of them ahead of time, each with the <span class="tip" tabindex="0" data-tip="Optional dependency groups in pyproject.toml, e.g. vllm, mcore, automodel. A venv's extras decide which packages it gets.">extras</span> its actor needs, from <code>uv.lock</code>. Dotted words have a short explanation: hover or tap them.</div>
+<p>The build reads one list of venvs, <span class="tip" tabindex="0" data-tip="A table the build writes once: venv name, stage, and its extras such as '--extra vllm --extra nemo_gym'.">/opt/actor_venvs.tsv</span>, and fills each one from the lock (<a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L424">step ①</a>). This PR adds a step after that. With <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L771"><code>VENV_PACKAGE_OVERRIDES_DIR</code></a> set, each <code>&lt;extra&gt;.txt</code> in that folder is installed with <code>--overrides</code> into every venv that has that extra (<a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L854-L865">step ③</a>). <code>--overrides</code> makes the file's pins win over what other packages ask for, so vLLM 0.35.0, built for torch 2.14, still installs next to torch 2.15. At run time NeMo-RL <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/nemo_rl/utils/venvs.py#L168-L170">reuses a venv that already exists</a>, so the overrides stay.</p>
+<svg viewBox="0 0 960 476" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Build steps and package versions per venv">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--dim)"/></marker></defs>
+<text class="h" x="14" y="18">Image build, worker-venv part (one venv per actor type, under /opt/ray_venvs)</text>
+<rect class="box" x="14" y="30" width="176" height="78" rx="8"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L424"><text x="24" y="50" style="font:bold 12.5px -apple-system,sans-serif">① uv sync --frozen</text></a><text class="m" x="24" y="70" style="font-size:11px">each venv gets its extras</text><text class="m" x="24" y="86" style="font-size:11px">exactly as uv.lock pins</text>
+<rect class="box" x="204" y="30" width="176" height="78" rx="8"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L806"><text x="214" y="50" style="font:bold 12.5px -apple-system,sans-serif">② prefetch_venvs.py</text></a><text class="m" x="214" y="70" style="font-size:11px">adds nemo_rl (editable)</text><text class="m" x="214" y="86" style="font-size:11px">to every venv</text>
+<rect class="dash" x="388" y="24" width="378" height="104" rx="10" style="stroke:var(--orange)"/>
+<text class="n" x="398" y="141" style="fill:var(--orange)">③④ run only when VENV_PACKAGE_OVERRIDES_DIR is set (Rubin build)</text>
+<rect class="box" x="394" y="30" width="176" height="78" rx="8"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L854-L865"><text x="404" y="50" style="font:bold 12.5px -apple-system,sans-serif">③ override_venv_packages</text></a><text class="m" x="404" y="70" style="font-size:11px">uv pip install --overrides</text><text class="m" x="404" y="86" style="font-size:11px">&lt;extra&gt;.txt into each venv</text><text class="m" x="404" y="102" style="font-size:11px">that has that extra</text>
+<rect class="box" x="584" y="30" width="176" height="78" rx="8"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L846-L847"><text x="594" y="50" style="font:bold 12.5px -apple-system,sans-serif">④ import check</text></a><text class="m" x="594" y="70" style="font-size:11px">prints per venv:</text><text class="m" x="594" y="86" style="font-size:11px">venv override [vllm]:</text><text class="m" x="594" y="102" style="font-size:11px">2.15.0+cu134 13.4 3.9.0</text>
+<rect class="box" x="774" y="30" width="176" height="78" rx="8"/><a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/nemo_rl/utils/venvs.py#L168-L170"><text x="784" y="50" style="font:bold 12.5px -apple-system,sans-serif">⑤ at run time</text></a><text class="m" x="784" y="70" style="font-size:11px">venv exists → reused</text><text class="m" x="784" y="86" style="font-size:11px">as built (no re-sync)</text>
+<path class="arr" d="M190,69 L202,69"/>
+<path class="arr" d="M380,69 L392,69"/>
+<path class="arr" d="M570,69 L582,69"/>
+<path class="arr" d="M760,69 L772,69"/>
+<path class="arr" d="M190,110 C 300,170 690,170 770,110" style="stroke-dasharray:4 3"/>
+<text class="n" x="420" y="162">default build skips ③④</text>
+<text class="h" x="14" y="184">Same three venvs, package by package: locked version → after the Rubin set</text>
+<text class="tb" x="14" y="206">venv with the vllm extra</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/venv_overrides/rubin/vllm.txt"><text class="m" x="14" y="223" style="font-size:11.5px">file: vllm.txt</text></a>
+<rect class="chg" x="14" y="232" width="300" height="24" rx="5"/>
+<text class="m" x="22" y="248" style="font-size:11.5px">torch&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;2.14.0+cu130&#160;→&#160;2.15.0+cu134</text>
+<rect class="chg" x="14" y="260" width="300" height="24" rx="5"/>
+<text class="m" x="22" y="276" style="font-size:11.5px">torchvision&#160;&#160;&#160;0.29.2&#160;→&#160;0.29.2+cu134</text>
+<rect class="chg" x="14" y="288" width="300" height="24" rx="5"/>
+<text class="m" x="22" y="304" style="font-size:11.5px">triton&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;3.8.0&#160;→&#160;3.9.0</text>
+<rect class="chg" x="14" y="316" width="300" height="24" rx="5"/>
+<text class="m" x="22" y="332" style="font-size:11.5px">nvidia-cublas&#160;13.8.2.12&#160;→&#160;13.7.0.27</text>
+<rect class="same" x="14" y="344" width="300" height="24" rx="5"/>
+<text class="m" x="22" y="360" style="font-size:11.5px">vllm&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;0.35.0&#160;→&#160;0.35.0</text>
+<text class="tb" x="330" y="206">venv with the mcore extra</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/venv_overrides/rubin/mcore.txt"><text class="m" x="330" y="223" style="font-size:11.5px">file: mcore.txt</text></a>
+<rect class="same" x="330" y="232" width="300" height="24" rx="5"/>
+<text class="m" x="338" y="248" style="font-size:11.5px">torch&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;2.13.0&#160;→&#160;2.13.0</text>
+<rect class="chg" x="330" y="260" width="300" height="24" rx="5"/>
+<text class="m" x="338" y="276" style="font-size:11.5px">triton&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;3.7.1&#160;→&#160;3.9.0</text>
+<rect class="chg" x="330" y="288" width="300" height="24" rx="5"/>
+<text class="m" x="338" y="304" style="font-size:11.5px">fla&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;0.5.2&#160;→&#160;0.6.0</text>
+<rect class="chg" x="330" y="316" width="300" height="24" rx="5"/>
+<text class="m" x="338" y="332" style="font-size:11.5px">cuda-nvrtc&#160;&#160;&#160;&#160;13.0.88&#160;→&#160;13.4.92</text>
+<text class="tb" x="646" y="206">venv with the automodel extra</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/venv_overrides/rubin/automodel.txt"><text class="m" x="646" y="223" style="font-size:11.5px">file: automodel.txt</text></a>
+<rect class="same" x="646" y="232" width="300" height="24" rx="5"/>
+<text class="m" x="654" y="248" style="font-size:11.5px">torch&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;2.13.0&#160;→&#160;2.13.0</text>
+<rect class="chg" x="646" y="260" width="300" height="24" rx="5"/>
+<text class="m" x="654" y="276" style="font-size:11.5px">triton&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;3.7.1&#160;→&#160;3.9.0</text>
+<rect class="chg" x="646" y="288" width="300" height="24" rx="5"/>
+<text class="m" x="654" y="304" style="font-size:11.5px">cuda-nvrtc&#160;&#160;&#160;&#160;13.0.88&#160;→&#160;13.4.92</text>
+<rect class="bad" x="646" y="316" width="300" height="24" rx="5"/>
+<text class="m" x="654" y="332" style="font-size:11.5px">fla&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;0.5.2&#160;→&#160;0.5.2</text>
+<a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5788-fla-triton-crash.html"><text x="646" y="360" style="font:11.5px -apple-system,sans-serif">↑ Triton 3.9 rejects fla 0.5.2 at load (page 2)</text></a>
+<rect class="same" x="14" y="440" width="16" height="14" rx="3"/><text class="n" x="36" y="451">unchanged, locked</text>
+<rect class="chg" x="170" y="440" width="16" height="14" rx="3"/><text class="n" x="192" y="451">replaced by the override file</text>
+<rect class="bad" x="380" y="440" width="16" height="14" rx="3"/><text class="n" x="402" y="451">left at the locked version, breaks next to the new Triton</text>
+<text class="n" x="14" y="467">fla = flash-linear-attention; nvrtc = CUDA run-time compiler</text>
+</svg>
+<h2>Where the two builds split, and where they meet again</h2>
+<p>Both builds run the same steps ① and ②, from the same lock. The Rubin build then runs ③ and ④. They meet again at the venv folders: same names, same paths, same actors. At run time nothing knows which build made a venv. Only the package versions in the three extras differ. That also means every venv with an extra changes, not just the engine. For example, the CPU-only replay buffer also carries the vllm extra, so it gets torch 2.15 too.</p>
+<p class="pclbl">Before</p><pre class="pc"><span class="who"># docker/Dockerfile, worker-venv prefetch layer</span>
+for venv in actor_venvs.tsv:      <span class="cm"># one row per actor type: name, stage, extras</span>
+    <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L424">uv sync --frozen</a> venv.extras  <span class="cm"># dependency layer: exactly uv.lock</span>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L806">prefetch_venvs.py</a>(all venvs)      <span class="cm"># adds the editable nemo_rl</span></pre>
+<p class="pclbl">After</p><pre class="pc"><span class="who"># same layer, after this PR</span>
+for venv in actor_venvs.tsv:
+    <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L424">uv sync --frozen</a> venv.extras                      <span class="cm"># unchanged</span>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L806">prefetch_venvs.py</a>(all venvs)                          <span class="cm"># unchanged</span>
+<span class="add">if <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L771">VENV_PACKAGE_OVERRIDES_DIR</a>:                        <span class="cm"># empty by default</span></span>
+<span class="add">    for file in dir/*.txt:                            <span class="cm"># none found → build fails</span></span>
+<span class="add">        extra = file.stem                             <span class="cm"># vllm.txt → "vllm"</span></span>
+<span class="add">        for venv with extra in its extras:            <span class="cm"># no venv has it → build fails</span></span>
+<span class="add">            <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L830-L836">uv pip install</a> --overrides file -r file   <span class="cm"># pins win over every package's own pins</span></span>
+<span class="add">            write <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L837-L845">nemo_rl_venv_override.pth</a>           <span class="cm"># points Triton at its own ptxas</span></span>
+<span class="add">            python -c "import torch, triton[, vllm]"  <span class="cm"># the build log line in step ④</span></span></pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L807-L853"><code>override_venv_packages()</code></a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docker/Dockerfile#L854-L865">the loop over the folder</a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/docs/docker.md#L79-L116">docs/docker.md</a>.</p>
+<p>The PR also sets <a href="https://github.com/NVIDIA-NeMo/RL/blob/e0ffece85e426430dc06cc5d963d77b9d62b8612/nemo_rl/models/generation/vllm/vllm_generation.py#L457-L459"><code>TORCH_DIST_USE_NCCL2=0</code></a> for vLLM workers, unless the recipe sets it. torch 2.15 made a new NCCL backend the default, and it picks its GPU from <code>LOCAL_RANK</code>, which all workers of one engine share. On the locked torch 2.14 the setting changes nothing.</p>
+<h2>Why keep both</h2>
+<p>The default build stays for every GPU that runs on the locked packages. The Rubin folder is a bring-up path until a vLLM release supports Rubin on a released torch. Its cost: those venvs no longer match <code>uv.lock</code>. Anything that re-syncs a venv from the lock (<code>NRL_FORCE_REBUILD_VENVS=true</code>) puts the locked packages back, and no CI job builds the Rubin image.</p>
+<div class="hl">To review: the folder, not the Dockerfile, is where a new GPU's package set goes. Each file is installed only into venvs with that extra, so a file must list every package that breaks next to the new Triton, not just Triton itself. <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5788-fla-triton-crash.html">Page 2</a> shows the one the Automodel file misses.</div>
+</div></body></html>
