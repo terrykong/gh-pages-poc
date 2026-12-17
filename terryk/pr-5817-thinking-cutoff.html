@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR #5817 — a thinking cutoff no longer loses its close or its reward</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;--accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;--dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 14px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 20px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700} .verdict.good{color:var(--green)}
+.bg{border-left:4px solid var(--accent);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.4}
+svg .hdr{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .lbl{fill:var(--text);font:12px ui-monospace,Menlo,monospace}
+svg .lbl-b{font:bold 12.5px -apple-system,sans-serif}
+svg .note{fill:var(--dim);font:11.5px -apple-system,sans-serif}
+svg .bad{fill:var(--red);font:bold 12px -apple-system,sans-serif}
+svg .good{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .hdr.bad{fill:var(--red)} svg .hdr.good{fill:var(--green)}
+svg .tk{fill:var(--text);font:bold 12px ui-monospace,Menlo,monospace}
+svg .tl{fill:var(--dim);font:9.5px ui-monospace,Menlo,monospace}
+svg .c-mk{fill:var(--surface2);stroke:var(--accent)}
+svg .c-pr{fill:var(--surface2);stroke:var(--border)}
+svg .c-gen{fill:var(--orange);fill-opacity:.25;stroke:var(--orange)}
+svg .c-tpl{fill:var(--accent);fill-opacity:.3;stroke:var(--accent);stroke-width:2}
+svg .c-ok{fill:var(--green);fill-opacity:.35;stroke:var(--green);stroke-width:2}
+svg .c-gone{fill:none;stroke:var(--red);stroke-width:2;stroke-dasharray:4 3}
+.pc{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:6px 0 4px}
+.pc .add{color:var(--green);font-weight:600} .pc .cm{color:var(--dim)} .pc .who{color:var(--orange)}
+.pc a{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
+.pclbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 0}
+.pcref{font-size:12.5px;color:var(--dim);margin:2px 0 10px}
+.where{border-left:4px solid var(--accent);background:var(--surface);padding:6px 12px;margin:6px 0 10px}
+.hl{border-left:4px solid var(--green);background:var(--surface);padding:10px 14px;margin:18px 0;border-radius:0 8px 8px 0}
+.cref{margin:6px 0 0;font-size:13px}
+.cref a{display:inline-block;padding:4px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface);font:12.5px ui-monospace,Menlo,monospace}
+ul.asks li{margin:4px 0}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head><body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+function wire(){var b=document.getElementById('theme-toggle');if(!b)return;b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+<h1>Why a model cut off mid-thought lost its earned reward, and how PR #5817 keeps it</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5817">NVIDIA-NeMo/RL #5817</a> · all links pinned to head <code>b85487b</code> (before-code at base <code>200dc86</code>)</p>
+<div class="status"><dl>
+<dt>Before</dt><dd>When a call hit its output limit inside a thinking block, the next prompt lost the template's <code>&lt;/think&gt;</code>, and the reward check zeroed the rollout even if the game was won.</dd>
+<dt>This PR</dt><dd>Keeps that <code>&lt;/think&gt;</code> in the next prompt on every backend, and, with token capture, counts it for the call that was cut off.</dd>
+<dt>Status</dt><dd><span class="verdict good">Fixed by this PR.</span> The review found no bug in the fix; it asks for one import change and three tests.</dd>
+</dl></div>
+<p class="bg"><b>Background.</b> In a multi-turn game the model is called many times. With <span class="tip" tabindex="0" data-tip="RL records the exact token IDs the model sampled for each call, so training uses those IDs instead of re-tokenizing text.">token capture</span>, the server builds each new prompt by gluing the model's own sampled tokens to the template's render of the rest (the <span class="tip" tabindex="0" data-tip="splice_prefix_tokens: copy the sampled tokens verbatim, then take the template's tokens from the end of that turn onward.">splice</span>). The <span class="tip" tabindex="0" data-tip="reward_penalties.penalize_malformed_think_tag: sets the reward to 0 when a call's &lt;think&gt; / &lt;/think&gt; tags do not match what its prompt asked for.">malformed-think-tag penalty</span> then checks each call: a prompt that opens <code>&lt;think&gt;</code> needs exactly one <code>&lt;/think&gt;</code> in that call. Dotted words have a short explanation: hover or tap them.</p>
+
+<h2>What went wrong, on one tiny rollout</h2>
+<p>Token IDs as in a Nemotron-3 style tokenizer: 10 = <code>&lt;|im_start|&gt;</code>, 11 = <code>&lt;|im_end|&gt;</code>, 12 = <code>&lt;think&gt;</code>, 13 = <code>&lt;/think&gt;</code>; 40 and 41 are the two user messages; orange cells are sampled tokens. Call 1 is cut after 2 tokens; the game goes on and scores 0.75.</p>
+<svg viewBox="0 0 980 430" role="img" aria-label="token strips before and after">
+<text x="14" y="24" class="hdr">① Call 1: prompt + what the model sampled, then it hits max_tokens</text>
+<rect x="14" y="34" width="50" height="34" rx="4" class="c-mk"/><text x="39.0" y="48" class="tk" text-anchor="middle">10</text><text x="39.0" y="62" class="tl" text-anchor="middle">im_start</text><rect x="67" y="34" width="50" height="34" rx="4" class="c-pr"/><text x="92.0" y="48" class="tk" text-anchor="middle">40</text><text x="92.0" y="62" class="tl" text-anchor="middle">Q1</text><rect x="120" y="34" width="50" height="34" rx="4" class="c-mk"/><text x="145.0" y="48" class="tk" text-anchor="middle">11</text><text x="145.0" y="62" class="tl" text-anchor="middle">im_end</text><rect x="173" y="34" width="50" height="34" rx="4" class="c-mk"/><text x="198.0" y="48" class="tk" text-anchor="middle">10</text><text x="198.0" y="62" class="tl" text-anchor="middle">im_start</text><rect x="226" y="34" width="50" height="34" rx="4" class="c-mk"/><text x="251.0" y="48" class="tk" text-anchor="middle">12</text><text x="251.0" y="62" class="tl" text-anchor="middle">think</text>
+<rect x="291" y="34" width="50" height="34" rx="4" class="c-gen"/><text x="316.0" y="48" class="tk" text-anchor="middle">30</text><text x="316.0" y="62" class="tl" text-anchor="middle">t</text><rect x="344" y="34" width="50" height="34" rx="4" class="c-gen"/><text x="369.0" y="48" class="tk" text-anchor="middle">31</text><text x="369.0" y="62" class="tl" text-anchor="middle">t</text>
+<text x="405" y="56" class="bad">✂ cut here: no /think, no im_end</text>
+<text x="291" y="84" class="note">sampled (trained on)</text>
+<text x="14" y="112" class="hdr">② Gym sends call 2. The chat template renders the history and closes the block itself</text>
+<rect x="14" y="122" width="50" height="34" rx="4" class="c-mk"/><text x="39.0" y="136" class="tk" text-anchor="middle">10</text><text x="39.0" y="150" class="tl" text-anchor="middle">im_start</text><rect x="67" y="122" width="50" height="34" rx="4" class="c-pr"/><text x="92.0" y="136" class="tk" text-anchor="middle">40</text><text x="92.0" y="150" class="tl" text-anchor="middle">Q1</text><rect x="120" y="122" width="50" height="34" rx="4" class="c-mk"/><text x="145.0" y="136" class="tk" text-anchor="middle">11</text><text x="145.0" y="150" class="tl" text-anchor="middle">im_end</text><rect x="173" y="122" width="50" height="34" rx="4" class="c-mk"/><text x="198.0" y="136" class="tk" text-anchor="middle">10</text><text x="198.0" y="150" class="tl" text-anchor="middle">im_start</text><rect x="226" y="122" width="50" height="34" rx="4" class="c-mk"/><text x="251.0" y="136" class="tk" text-anchor="middle">12</text><text x="251.0" y="150" class="tl" text-anchor="middle">think</text><rect x="279" y="122" width="50" height="34" rx="4" class="c-gen"/><text x="304.0" y="136" class="tk" text-anchor="middle">30</text><text x="304.0" y="150" class="tl" text-anchor="middle">t</text><rect x="332" y="122" width="50" height="34" rx="4" class="c-gen"/><text x="357.0" y="136" class="tk" text-anchor="middle">31</text><text x="357.0" y="150" class="tl" text-anchor="middle">t</text><rect x="385" y="122" width="50" height="34" rx="4" class="c-tpl"/><text x="410.0" y="136" class="tk" text-anchor="middle">13</text><text x="410.0" y="150" class="tl" text-anchor="middle">/think</text><rect x="438" y="122" width="50" height="34" rx="4" class="c-tpl"/><text x="463.0" y="136" class="tk" text-anchor="middle">11</text><text x="463.0" y="150" class="tl" text-anchor="middle">im_end</text><rect x="491" y="122" width="50" height="34" rx="4" class="c-mk"/><text x="516.0" y="136" class="tk" text-anchor="middle">10</text><text x="516.0" y="150" class="tl" text-anchor="middle">im_start</text><rect x="544" y="122" width="50" height="34" rx="4" class="c-pr"/><text x="569.0" y="136" class="tk" text-anchor="middle">41</text><text x="569.0" y="150" class="tl" text-anchor="middle">Q2</text><rect x="597" y="122" width="50" height="34" rx="4" class="c-mk"/><text x="622.0" y="136" class="tk" text-anchor="middle">11</text><text x="622.0" y="150" class="tl" text-anchor="middle">im_end</text><rect x="650" y="122" width="50" height="34" rx="4" class="c-mk"/><text x="675.0" y="136" class="tk" text-anchor="middle">10</text><text x="675.0" y="150" class="tl" text-anchor="middle">im_start</text><rect x="703" y="122" width="50" height="34" rx="4" class="c-mk"/><text x="728.0" y="136" class="tk" text-anchor="middle">12</text><text x="728.0" y="150" class="tl" text-anchor="middle">think</text>
+<text x="385" y="172" class="note">template adds 13 11</text>
+<text x="14" y="200" class="hdr bad">③ Before: the splice keeps the sampled tokens, then only the template's im_end</text>
+<rect x="14" y="210" width="50" height="34" rx="4" class="c-mk"/><text x="39.0" y="224" class="tk" text-anchor="middle">10</text><text x="39.0" y="238" class="tl" text-anchor="middle">im_start</text><rect x="67" y="210" width="50" height="34" rx="4" class="c-pr"/><text x="92.0" y="224" class="tk" text-anchor="middle">40</text><text x="92.0" y="238" class="tl" text-anchor="middle">Q1</text><rect x="120" y="210" width="50" height="34" rx="4" class="c-mk"/><text x="145.0" y="224" class="tk" text-anchor="middle">11</text><text x="145.0" y="238" class="tl" text-anchor="middle">im_end</text><rect x="173" y="210" width="50" height="34" rx="4" class="c-mk"/><text x="198.0" y="224" class="tk" text-anchor="middle">10</text><text x="198.0" y="238" class="tl" text-anchor="middle">im_start</text><rect x="226" y="210" width="50" height="34" rx="4" class="c-mk"/><text x="251.0" y="224" class="tk" text-anchor="middle">12</text><text x="251.0" y="238" class="tl" text-anchor="middle">think</text><rect x="279" y="210" width="50" height="34" rx="4" class="c-gen"/><text x="304.0" y="224" class="tk" text-anchor="middle">30</text><text x="304.0" y="238" class="tl" text-anchor="middle">t</text><rect x="332" y="210" width="50" height="34" rx="4" class="c-gen"/><text x="357.0" y="224" class="tk" text-anchor="middle">31</text><text x="357.0" y="238" class="tl" text-anchor="middle">t</text>
+<rect x="385" y="210" width="50" height="34" rx="4" class="c-gone"/><text x="410" y="232" class="bad" text-anchor="middle">13?</text>
+<rect x="438" y="210" width="50" height="34" rx="4" class="c-mk"/><text x="463.0" y="224" class="tk" text-anchor="middle">11</text><text x="463.0" y="238" class="tl" text-anchor="middle">im_end</text><rect x="491" y="210" width="50" height="34" rx="4" class="c-mk"/><text x="516.0" y="224" class="tk" text-anchor="middle">10</text><text x="516.0" y="238" class="tl" text-anchor="middle">im_start</text><rect x="544" y="210" width="50" height="34" rx="4" class="c-pr"/><text x="569.0" y="224" class="tk" text-anchor="middle">41</text><text x="569.0" y="238" class="tl" text-anchor="middle">Q2</text><rect x="597" y="210" width="50" height="34" rx="4" class="c-mk"/><text x="622.0" y="224" class="tk" text-anchor="middle">11</text><text x="622.0" y="238" class="tl" text-anchor="middle">im_end</text><rect x="650" y="210" width="50" height="34" rx="4" class="c-mk"/><text x="675.0" y="224" class="tk" text-anchor="middle">10</text><text x="675.0" y="238" class="tl" text-anchor="middle">im_start</text><rect x="703" y="210" width="50" height="34" rx="4" class="c-mk"/><text x="728.0" y="224" class="tk" text-anchor="middle">12</text><text x="728.0" y="238" class="tl" text-anchor="middle">think</text>
+<text x="385" y="262" class="bad">/think dropped</text>
+<text x="14" y="292" class="hdr good">④ This PR: the cut point moves back one token, so the template's /think stays</text>
+<rect x="14" y="302" width="50" height="34" rx="4" class="c-mk"/><text x="39.0" y="316" class="tk" text-anchor="middle">10</text><text x="39.0" y="330" class="tl" text-anchor="middle">im_start</text><rect x="67" y="302" width="50" height="34" rx="4" class="c-pr"/><text x="92.0" y="316" class="tk" text-anchor="middle">40</text><text x="92.0" y="330" class="tl" text-anchor="middle">Q1</text><rect x="120" y="302" width="50" height="34" rx="4" class="c-mk"/><text x="145.0" y="316" class="tk" text-anchor="middle">11</text><text x="145.0" y="330" class="tl" text-anchor="middle">im_end</text><rect x="173" y="302" width="50" height="34" rx="4" class="c-mk"/><text x="198.0" y="316" class="tk" text-anchor="middle">10</text><text x="198.0" y="330" class="tl" text-anchor="middle">im_start</text><rect x="226" y="302" width="50" height="34" rx="4" class="c-mk"/><text x="251.0" y="316" class="tk" text-anchor="middle">12</text><text x="251.0" y="330" class="tl" text-anchor="middle">think</text><rect x="279" y="302" width="50" height="34" rx="4" class="c-gen"/><text x="304.0" y="316" class="tk" text-anchor="middle">30</text><text x="304.0" y="330" class="tl" text-anchor="middle">t</text><rect x="332" y="302" width="50" height="34" rx="4" class="c-gen"/><text x="357.0" y="316" class="tk" text-anchor="middle">31</text><text x="357.0" y="330" class="tl" text-anchor="middle">t</text><rect x="385" y="302" width="50" height="34" rx="4" class="c-ok"/><text x="410.0" y="316" class="tk" text-anchor="middle">13</text><text x="410.0" y="330" class="tl" text-anchor="middle">/think</text><rect x="438" y="302" width="50" height="34" rx="4" class="c-mk"/><text x="463.0" y="316" class="tk" text-anchor="middle">11</text><text x="463.0" y="330" class="tl" text-anchor="middle">im_end</text><rect x="491" y="302" width="50" height="34" rx="4" class="c-mk"/><text x="516.0" y="316" class="tk" text-anchor="middle">10</text><text x="516.0" y="330" class="tl" text-anchor="middle">im_start</text><rect x="544" y="302" width="50" height="34" rx="4" class="c-pr"/><text x="569.0" y="316" class="tk" text-anchor="middle">41</text><text x="569.0" y="330" class="tl" text-anchor="middle">Q2</text><rect x="597" y="302" width="50" height="34" rx="4" class="c-mk"/><text x="622.0" y="316" class="tk" text-anchor="middle">11</text><text x="622.0" y="330" class="tl" text-anchor="middle">im_end</text><rect x="650" y="302" width="50" height="34" rx="4" class="c-mk"/><text x="675.0" y="316" class="tk" text-anchor="middle">10</text><text x="675.0" y="330" class="tl" text-anchor="middle">im_start</text><rect x="703" y="302" width="50" height="34" rx="4" class="c-mk"/><text x="728.0" y="316" class="tk" text-anchor="middle">12</text><text x="728.0" y="330" class="tl" text-anchor="middle">think</text>
+<text x="385" y="352" class="good">kept: a prompt token (mask 0)</text>
+<rect x="14" y="368" width="470" height="52" rx="6" class="box"/>
+<text x="26" y="388" class="lbl-b bad">Reward check, before</text>
+<text x="26" y="408" class="lbl">call 1: think open, 0 closes, 1 expected → reward 0.75 → 0.0</text>
+<rect x="496" y="368" width="470" height="52" rx="6" class="box"/>
+<text x="508" y="388" class="lbl-b good">Reward check, this PR (token capture only)</text>
+<text x="508" y="408" class="lbl">13 11 opens call 2 → counts for call 1 → 0.75 kept</text>
+</svg>
+<p>Two separate failures. The splice (<a href="https://github.com/NVIDIA-NeMo/RL/blob/200dc86e48e6688fec3456ed964e4d2bc46c4915/nemo_rl/models/generation/openai_server_utils.py#L194">boundary line</a>) copied only the template's turn end, so <code>13</code> vanished from call 2's prompt (row ③). And the reward check (<a href="https://github.com/NVIDIA-NeMo/RL/blob/200dc86e48e6688fec3456ed964e4d2bc46c4915/nemo_rl/experience/reward_penalties.py#L148">has_malformed_think_tag</a>) saw call 1 open a thinking block and close none, so it set the reward to 0.0, even though the game was won.</p>
+
+<h2>How the PR fixes it</h2>
+<p class="where"><b>Where the fix lands: RL only.</b> <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/models/generation/openai_server_utils.py#L96"><code>_needs_thinking_close</code></a> and <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/models/generation/openai_server_utils.py#L252"><code>splice_prefix_tokens</code></a> for the prompt; <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/experience/reward_penalties.py#L653"><code>capture_token_penalty_counts</code></a> and <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/experience/rollout_reassembler.py#L647"><code>cutoff_call_ids</code></a> for the reward. Each backend (native vLLM, Dynamo, Megatron, TRT-LLM) looks up the four marker IDs once at setup with <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/models/generation/openai_server_utils.py#L79"><code>thinking_marker_ids</code></a> and passes them in. No Gym change.</p>
+<p class="pclbl">Building call 2's prompt — before</p>
+<pre class="pc"><span class="who"># server, building call 2's prompt (every backend)</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/200dc86e48e6688fec3456ed964e4d2bc46c4915/nemo_rl/models/generation/openai_server_utils.py#L74">splice_prefix_tokens</a>(sampled, history, template):
+    cut = last turn end in template            <span class="cm"># index of im_end (11)</span>
+    boundary = template[cut]                   <span class="cm"># 11</span>
+    return sampled + [boundary] + template[cut+1:]   <span class="cm"># 13 never copied</span></pre>
+<p class="pclbl">Building call 2's prompt — after</p>
+<pre class="pc"><span class="who"># server, building call 2's prompt (every backend)</span>
+def <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/models/generation/openai_server_utils.py#L126">splice_prefix_tokens</a>(sampled, history, template, <span class="add">markers</span>):
+    cut = last turn end in template            <span class="cm"># index of im_end (11)</span>
+<span class="add">    if not ended_on_eos and <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/models/generation/openai_server_utils.py#L96">_needs_thinking_close</a>(...):</span>  <span class="cm"># sampled has an open think, both renders end "13 11"</span>
+<span class="add">        <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/models/generation/openai_server_utils.py#L261">cut -= 1</a></span>                               <span class="cm"># also keeps image offsets lined up</span>
+    boundary = template[cut]                   <span class="cm"># now 13</span>
+    return sampled + [boundary] + template[cut+1:]   <span class="cm"># 13 11 10 41 …</span></pre>
+<p class="pcref">Only fires for the adjacent pair <code>&lt;/think&gt;&lt;|im_end|&gt;</code>. Templates that put a newline between them (such as <code>qwen3_history.jinja</code>) keep the old behavior.</p>
+<p class="pclbl">Reward check — before</p>
+<pre class="pc"><span class="who"># reassembler actor, after the rollout ends</span>
+for carry, generation in spans:                <span class="cm"># one per model call</span>
+    expected = 1 close if carry leaves think open else 0
+    bad |= <a href="https://github.com/NVIDIA-NeMo/RL/blob/200dc86e48e6688fec3456ed964e4d2bc46c4915/nemo_rl/experience/reward_penalties.py#L122">closes(generation)</a> != expected    <span class="cm"># call 1: 0 != 1 → reward 0.0</span></pre>
+<p class="pclbl">Reward check — after (token capture only)</p>
+<pre class="pc"><span class="who"># reassembler actor, after the rollout ends</span>
+for i, (call, carry, generation) in spans:
+<span class="add">    credit = <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/experience/reward_penalties.py#L653">call was cut by length</a>          <span class="cm"># finish_reason length / max_tokens</span></span>
+<span class="add">        and both calls sampled tokens</span>
+<span class="add">        and next carry starts with 13 11</span>    <span class="cm"># and marker IDs match the penalty IDs</span>
+    expected = …
+    bad |= closes(generation) <span class="add">+ credit</span> != expected    <span class="cm"># call 1: 0 + 1 == 1</span>
+<span class="add">    <a href="https://github.com/NVIDIA-NeMo/RL/blob/b85487b37c17073dc30e1f17a2389d0bd202d359/nemo_rl/experience/reward_penalties.py#L665">skip that 13</a> in the next call's carry</span>     <span class="cm"># so call 2 is not charged for it</span></pre>
+<p class="pcref">A cutoff on the last call still gets the penalty: there is no next prompt to close it.</p>
+
+<h2>What the review asks</h2>
+<ul class="asks">
+<li><b>C1:</b> the reassembler now imports the generation package at the top of the file, which pulls ~90 extra modules (the vLLM worker code) into a CPU actor. Move the import inside the branch that uses it.</li>
+<li><b>C2:</b> nothing tests the "both calls sampled tokens" rule, or the Forest <code>all_segments</code> branch.</li>
+<li><b>C3:</b> nothing tests that the full render must also end in <code>13 11</code>.</li>
+<li><b>C4:</b> TRT-LLM is the only backend with no test of the marker IDs it looks up.</li>
+</ul>
+<div class="hl">The fix is right and small: one shifted index in the one function every backend uses, and a narrow credit rule in the reward check. In the author's 42-episode run, 13 cutoffs got their close back and four earned scores that the old check would have zeroed were kept. The review's asks only add tests and trim an import.</div>
+</div></body></html>
