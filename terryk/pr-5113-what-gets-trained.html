@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVIDIA-NeMo/RL #5113 — which model calls a Claude Code subagent rollout trains</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
+  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
+:root[data-theme="light"]{--bg:#ffffff;--surface:#f6f8fa;--surface2:#eaeef2;--border:#d0d7de;--text:#1f2328;
+  --dim:#59636e;--accent:#0969da;--green:#1a7f37;--red:#cf222e;--orange:#9a6700}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:28px 20px 70px}
+h1{font-size:22px;margin:0 0 8px;line-height:1.3}
+h2{font-size:18px;margin:30px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--surface2);padding:1.5px 5px;border-radius:5px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sub{color:var(--dim);font-size:13.5px;margin:0 0 12px}
+#theme-toggle{position:fixed;top:14px;right:16px;z-index:200;background:var(--surface);border:1px solid var(--border);
+  color:var(--text);border-radius:20px;padding:6px 12px;font:13px/1 ui-monospace,monospace;cursor:pointer}
+.status{border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:2px 16px 10px;margin:0 0 14px}
+.status dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:12px 0 0}
+.status dt{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;padding-top:2px}
+.status dd{margin:0;font-size:14px}
+.verdict{font-weight:700}.verdict.good{color:var(--green)}.verdict.open{color:var(--red)}
+nav.chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px;padding:0}
+nav.chain a,nav.chain span{display:inline-block;padding:5px 11px;border:1px solid var(--border);border-radius:20px;
+  background:var(--surface);text-decoration:none;color:var(--accent);font-size:12.5px;line-height:1.3;white-space:nowrap}
+nav.chain a:hover{background:var(--surface2)}
+nav.chain span.here{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+p.chainnote{color:var(--dim);font-size:12px;margin:0 0 18px}
+.bg{border-left:3px solid var(--accent);background:var(--surface);padding:8px 14px;margin:0 0 14px;font-size:14px;border-radius:0 8px 8px 0}
+.hl{border-left:3px solid var(--green);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
+.tip{border-bottom:1px dotted var(--dim);cursor:help;position:relative;outline:none}
+.tip:hover::after,.tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.7em;z-index:60;width:max-content;
+  max-width:min(340px,80vw);white-space:normal;background:var(--surface2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;font:13px/1.45 -apple-system,sans-serif;font-weight:400;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{border:1px solid var(--border);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--surface);font-weight:600}
+svg{max-width:100%;height:auto;display:block;margin:14px 0}
+svg .box{fill:var(--surface);stroke:var(--border);stroke-width:1.4}
+svg .ok{fill:var(--surface);stroke:var(--green);stroke-width:2}
+svg .skip{fill:var(--surface);stroke:var(--dim);stroke-width:1.2;stroke-dasharray:4 3;opacity:.7}
+svg .lane{fill:none;stroke:var(--border);stroke-dasharray:5 4}
+svg .t{fill:var(--text);font:12.5px -apple-system,sans-serif}
+svg .tb{fill:var(--text);font:bold 13px -apple-system,sans-serif}
+svg .m{fill:var(--text);font:11.5px ui-monospace,Menlo,monospace}
+svg .d{fill:var(--dim);font:11.5px -apple-system,sans-serif}
+svg .g{fill:var(--green);font:bold 12px -apple-system,sans-serif}
+svg .gr{fill:var(--dim);font:bold 12px -apple-system,sans-serif}
+svg .h{fill:var(--accent);font:bold 13px -apple-system,sans-serif}
+svg .ar{stroke:var(--dim);stroke-width:1.4;fill:none;marker-end:url(#a)}
+svg a text{text-decoration:underline;fill:var(--accent)}
+</style>
+<script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
+  document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
+</head>
+<body>
+<button id="theme-toggle" aria-label="Toggle light/dark theme">🌙 dark</button>
+<script>(function(){var r=document.documentElement,K='gh-pages-theme';
+  function lbl(){var b=document.getElementById('theme-toggle');if(b)b.textContent=r.getAttribute('data-theme')==='light'?'☀ light':'🌙 dark';}
+  function wire(){var b=document.getElementById('theme-toggle');if(!b)return;
+    b.onclick=function(){if(r.getAttribute('data-theme')==='light'){r.removeAttribute('data-theme');try{localStorage.setItem(K,'dark')}catch(e){}}
+      else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
+  document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
+<div class="wrap">
+
+<h1>Which model calls a Claude Code subagent rollout trains, next to the existing forest recipe</h1>
+<p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5113">NVIDIA-NeMo/RL #5113</a> (adds the <code>examples/nemo_gym/subagent_training</code> recipe). Permalinks pin head <code>a15a05a</code>; Gym links pin the submodule <code>91666f9</code>.</p>
+
+<div class="status"><dl>
+<dt>Before</dt><dd>Forest token capture could already train every model call of a multi-call rollout, but the only shipped forest recipe uses Gym's own agent, and its default picks only the calls the final transcript points to.</dd>
+<dt>This PR</dt><dd>Adds a runnable example where Claude Code plays a coordinator that hands two sums to two child agents, and trains all of their model calls with one shared reward. No RL code changes.</dd>
+<dt>Status</dt><dd><span class="verdict open">Proposed — not runnable at head yet.</span> The recipe fails at startup on the pinned Gym (<a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5113-startup-refusal.html">page 2</a>), and its 20-step GPU run used an older RL and Gym.</dd>
+</dl></div>
+
+<nav class="chain">
+  <span class="here">1 · what gets trained</span>
+  <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5113-startup-refusal.html">2 · why it won't start</a>
+</nav>
+<p class="chainnote">Two pages on this PR — this one: what the new example trains, and how that differs from the forest recipe already shipped.</p>
+
+<div class="bg"><b>Background.</b> In a <span class="tip" tabindex="0" data-tip="One episode of an agent solving one task: possibly many model calls, one final reward.">rollout</span>, every request to the trained model goes through Gym's model server, which records the exact tokens (<span class="tip" tabindex="0" data-tip="token_capture.enabled: true. Gym's vLLM model server stores the prompt and generated token ids of each call so RL can train on them without re-tokenizing.">token capture</span>). <span class="tip" tabindex="0" data-tip="token_capture.forest.enabled: true. Calls are arranged as a tree by shared prompt prefix; each generated token gets loss once even when several calls share it.">Forest</span> mode turns those recorded calls into training rows. A <b>selection policy</b> then decides which recorded calls of a rollout count. Dotted words have a short explanation: hover or tap them.</div>
+
+<p>The example's task is two products and a sum: <i>"A: 13×17. B: 19×23. Delegate A and B to separate subagents and return only the sum."</i> (<a href="https://github.com/NVIDIA-NeMo/RL/blob/a15a05a6ff49a6e1b7b5334a084029c2113b0fe0/examples/nemo_gym/subagent_training/data/train.jsonl#L1">train.jsonl L1</a>). The coordinator profile may only call <code>Agent(general-purpose)</code> (<a href="https://github.com/NVIDIA-NeMo/RL/blob/a15a05a6ff49a6e1b7b5334a084029c2113b0fe0/examples/nemo_gym/subagent_training/agents/coordinator.md#L4">coordinator.md L4</a>), and each child has no tools. So one rollout makes four model calls. The child calls never appear in the coordinator's returned transcript, only as tool results. That is why the recipe switches the selection policy to <code>all_captured</code> (<a href="https://github.com/NVIDIA-NeMo/RL/blob/a15a05a6ff49a6e1b7b5334a084029c2113b0fe0/examples/nemo_gym/subagent_training/grpo.yaml#L132-L136">grpo.yaml L132-L136</a>).</p>
+
+<h2>One rollout, two selection policies</h2>
+<svg viewBox="0 0 940 410" role="img" aria-label="Four captured calls of one rollout; returned_history keeps the two coordinator calls, all_captured keeps all four">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--dim)"/></marker></defs>
+<text class="h" x="14" y="22">Captured calls of one rollout (task: 13×17 + 19×23, expected 658)</text>
+<rect class="box" x="14" y="38" width="210" height="74" rx="7"/>
+<text class="tb" x="26" y="58">① coordinator, call 1</text>
+<text class="m" x="26" y="78">in: task text</text>
+<text class="m" x="26" y="96">out: Agent(A), Agent(B)</text>
+<rect class="box" x="250" y="38" width="200" height="74" rx="7"/>
+<text class="tb" x="262" y="58">② child A</text>
+<text class="m" x="262" y="78">in: "compute 13×17"</text>
+<text class="m" x="262" y="96">out: "221"</text>
+<rect class="box" x="476" y="38" width="200" height="74" rx="7"/>
+<text class="tb" x="488" y="58">③ child B</text>
+<text class="m" x="488" y="78">in: "compute 19×23"</text>
+<text class="m" x="488" y="96">out: "437"</text>
+<rect class="box" x="702" y="38" width="224" height="74" rx="7"/>
+<text class="tb" x="714" y="58">④ coordinator, call 2</text>
+<text class="m" x="714" y="78">in: task + 221 + 437</text>
+<text class="m" x="714" y="96">out: \boxed{658}</text>
+<path class="ar" d="M224,75 L248,75"/><path class="ar" d="M224,90 C236,128 460,128 474,92"/>
+<path class="ar" d="M676,75 L700,75"/><path class="ar" d="M450,100 C560,140 690,128 712,112"/>
+<text class="d" x="14" y="140">Reward: math_with_judge checks the boxed 658 → 1.0, given to the whole rollout.</text>
+
+<rect class="lane" x="10" y="156" width="920" height="110" rx="8"/>
+<text class="h" x="22" y="178">Existing forest recipe: selection_policy = returned_history (the default)</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/a15a05a6ff49a6e1b7b5334a084029c2113b0fe0/nemo_rl/environments/call_selection.py#L112"><text class="m" x="22" y="198">select_captured_calls()</text></a>
+<text class="d" x="200" y="198">keeps the calls the agent's returned transcript points to</text>
+<rect class="ok" x="22" y="210" width="190" height="40" rx="6"/><text class="g" x="34" y="235">① trained</text>
+<rect class="skip" x="250" y="210" width="190" height="40" rx="6"/><text class="gr" x="262" y="235">② not in transcript</text>
+<rect class="skip" x="476" y="210" width="190" height="40" rx="6"/><text class="gr" x="488" y="235">③ not in transcript</text>
+<rect class="ok" x="702" y="210" width="210" height="40" rx="6"/><text class="g" x="714" y="235">④ trained</text>
+
+<rect class="lane" x="10" y="282" width="920" height="110" rx="8"/>
+<text class="h" x="22" y="304">This PR's recipe: selection_policy = all_captured</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/a15a05a6ff49a6e1b7b5334a084029c2113b0fe0/nemo_rl/environments/call_selection.py#L332"><text class="m" x="22" y="324">select_all_captured()</text></a>
+<text class="d" x="180" y="324">keeps every recorded call except failed ones that nothing depends on</text>
+<rect class="ok" x="22" y="336" width="190" height="40" rx="6"/><text class="g" x="34" y="361">① trained</text>
+<rect class="ok" x="250" y="336" width="190" height="40" rx="6"/><text class="g" x="262" y="361">② trained</text>
+<rect class="ok" x="476" y="336" width="190" height="40" rx="6"/><text class="g" x="488" y="361">③ trained</text>
+<rect class="ok" x="702" y="336" width="210" height="40" rx="6"/><text class="g" x="714" y="361">④ trained</text>
+<rect class="ok" x="740" y="12" width="14" height="12" rx="2"/><text class="d" x="760" y="22">gets loss</text>
+<rect class="skip" x="830" y="12" width="14" height="12" rx="2"/><text class="d" x="850" y="22">no loss</text>
+</svg>
+
+<table>
+<tr><th></th><th>Existing forest recipe</th><th>This PR's example</th></tr>
+<tr><td>Agent loop</td><td>Gym's own agent server (<a href="https://github.com/NVIDIA-NeMo/RL/blob/a15a05a6ff49a6e1b7b5334a084029c2113b0fe0/examples/configs/recipes/llm/ppo-qwen3-0.6b-1n8g-megatron-gym-single-controller-forest.yaml#L112-L122">ppo-qwen3-…-forest.yaml L112-L122</a>)</td><td>The real Claude Code CLI, run by Gym's harness agent in a local sandbox (<a href="https://github.com/NVIDIA-NeMo/RL/blob/a15a05a6ff49a6e1b7b5334a084029c2113b0fe0/examples/nemo_gym/subagent_training/gym.yaml#L32-L41">gym.yaml L32-L41</a>)</td></tr>
+<tr><td>Which calls train</td><td>Those the returned transcript names (<a href="https://github.com/NVIDIA-NeMo/RL/blob/a15a05a6ff49a6e1b7b5334a084029c2113b0fe0/nemo_rl/algorithms/single_controller_utils/config.py#L736">default</a>)</td><td>All recorded calls, children included, also abandoned retries</td></tr>
+<tr><td>Reward</td><td colspan="2">One reward per rollout, shared by every trained call. Neither recipe gives children their own reward.</td></tr>
+<tr><td>Where they become one</td><td colspan="2">After selection both feed the same forest packing and loss: the only difference is which call list <a href="https://github.com/NVIDIA-NeMo/RL/blob/a15a05a6ff49a6e1b7b5334a084029c2113b0fe0/nemo_rl/environments/call_selection.py#L356-L359"><code>SELECTION_POLICIES</code></a> returns. The example adds no new RL code.</td></tr>
+</table>
+
+<div class="hl"><b>So what.</b> The design is sound: it reuses forest capture and an existing selection policy, and the selection policy is the one setting that matters for subagents. The open work is getting it to start on the current Gym and proving one short run at head shows child calls ② and ③ in the trained rows (<a href="https://github.com/NVIDIA-NeMo/RL/pull/5113#discussion_r4971329905">review comment C2 — README.md:8</a>).</div>
+
+</div>
+</body>
+</html>
