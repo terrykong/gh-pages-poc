@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NVIDIA-NeMo/RL #5113 — why the recipe has two config files</title>
+<title>NVIDIA-NeMo/RL #5113 — why gym.yaml's policy_model block belongs in grpo.yaml</title>
 <style>
 :root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--border:#30363d;--text:#e6edf3;--dim:#8b949e;
   --accent:#58a6ff;--green:#3fb950;--red:#f85149;--orange:#d29922}
@@ -61,9 +61,6 @@ svg .h{fill:var(--accent);font:bold 13px -apple-system,sans-serif}
 svg .ar{stroke:var(--dim);stroke-width:1.4;fill:none;marker-end:url(#a)}
 svg a text{text-decoration:underline;fill:var(--accent)}
 .hl{border-left:3px solid var(--green);background:var(--surface);padding:12px 16px;margin:16px 0;border-radius:0 8px 8px 0}
-table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
-th,td{border:1px solid var(--border);padding:6px 9px;text-align:left;vertical-align:top}
-th{background:var(--surface);font-weight:600}
 </style>
 <script>(function(){try{if(localStorage.getItem('gh-pages-theme')==='light')
   document.documentElement.setAttribute('data-theme','light');}catch(e){}})();</script>
@@ -77,76 +74,76 @@ th{background:var(--surface);font-weight:600}
       else{r.setAttribute('data-theme','light');try{localStorage.setItem(K,'light')}catch(e){}}lbl();};lbl();}
   document.readyState!=='loading'?wire():document.addEventListener('DOMContentLoaded',wire);})();</script>
 <div class="wrap">
-<h1>Why the subagent recipe has two config files, and how it can be one</h1>
+<h1>Why gym.yaml's policy_model block belongs in grpo.yaml</h1>
 <p class="sub"><a href="https://github.com/NVIDIA-NeMo/RL/pull/5113">NVIDIA-NeMo/RL #5113</a>. RL permalinks pin head <code>aae9a74</code>; Gym permalinks pin the RL submodule <code>91666f9</code>.</p>
 
 <div class="status"><dl>
-<dt>Before</dt><dd>A Gym recipe is one file. Its <code>env.nemo_gym</code> block holds the Gym servers, and <code>config_paths</code> lists only Gym's own stock files.</dd>
-<dt>This PR</dt><dd>Ships a second file, <code>gym.yaml</code>, and lists it in <code>config_paths</code> by an env-var path. RL never reads that file: only Gym does, after RL's checks have already run.</dd>
-<dt>Status</dt><dd><span class="verdict open">Proposed — not in the PR.</span> Review comment C3 (non-blocking) asks to fold it into <code>grpo.yaml</code>. The startup failure this setup let through is already fixed in <code>aae9a74</code>: a <code>sampling_overrides</code> pin in <code>gym.yaml</code> passed RL's check, then Gym refused to start (<a href="https://github.com/NVIDIA-NeMo/RL/pull/5113#discussion_r4971329883">the author's self-review, C1</a>).</dd>
+<dt>Before</dt><dd>Gym recipes set the trained model server's options (<code>policy_model</code>) in <code>grpo.yaml</code> under <code>env.nemo_gym</code>, where RL checks them.</dd>
+<dt>This PR</dt><dd>Lists its own <code>gym.yaml</code> in <code>config_paths</code> (a normal, supported list) and puts the <code>policy_model</code> options in that file, which only Gym reads.</dd>
+<dt>Status</dt><dd><span class="verdict open">Proposed — not in the PR.</span> Review comment C3 (non-blocking) asks to move that one block up; <code>gym.yaml</code> itself stays. The startup failure this let through is already fixed in <code>aae9a74</code>: a <code>sampling_overrides</code> pin in this block passed RL's check, then Gym refused to start (<a href="https://github.com/NVIDIA-NeMo/RL/pull/5113#discussion_r4971329883">the author's self-review, C1</a>).</dd>
 </dl></div>
 
 <nav class="chain">
   <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5113-what-gets-trained.html">1 · what gets trained</a>
-  <span class="here">2 · two config files</span>
+  <span class="here">2 · where policy_model lives</span>
 </nav>
-<p class="chainnote">Two pages on this PR — this one: where <code>gym.yaml</code> comes in, and why it can go.</p>
+<p class="chainnote">Two pages on this PR — this one: which config file the trained server's options belong in.</p>
 
-<p>You launch with one file: <code>run_grpo_single_controller.py --config grpo.yaml</code>. RL loads it and fills in every <code>${...}</code> at once (<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/nemo_rl/algorithms/single_controller_utils/entrypoint_utils.py#L145">entrypoint_utils.py L145</a>). Inside it, <code>env.nemo_gym.config_paths</code> is just a list of strings, and one of them is the path to <code>gym.yaml</code> (<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/subagent_training/grpo.yaml#L125-L127">grpo.yaml L125-L127</a>). During setup RL starts Gym and hands it the whole <code>env.nemo_gym</code> block (<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/nemo_rl/environments/nemo_gym.py#L1505-L1512">nemo_gym.py L1505</a>). Only then does Gym open each listed file and merge it in (<a href="https://github.com/NVIDIA-NeMo/Gym/blob/91666f99091979a03d78b76558851f5bf1bbf43a/nemo_gym/config/global_config.py#L1811-L1826">global_config.py L1811-L1826</a>).</p>
+<p>You launch with one file, <code>grpo.yaml</code>. RL loads and checks it. Its <code>env.nemo_gym.config_paths</code> is a list of more Gym files, and RL hands that list to Gym without opening the files (<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/subagent_training/grpo.yaml#L125-L127">grpo.yaml L125-L127</a>). Gym then merges each file under RL's block, with RL's block on top (<a href="https://github.com/NVIDIA-NeMo/Gym/blob/91666f99091979a03d78b76558851f5bf1bbf43a/nemo_gym/config/global_config.py#L1826-L1828">global_config.py L1826</a>). So <code>policy_model</code> options in <code>grpo.yaml</code> go through RL's check, and the same options in <code>gym.yaml</code> skip it.</p>
 
-<h2>Where gym.yaml is read: after RL's checks</h2>
-<svg viewBox="0 0 940 300" role="img" aria-label="Launch flow: RL loads and checks grpo.yaml, hands env.nemo_gym to Gym, Gym opens gym.yaml and starts servers">
+<h2>Where each policy_model option sits today</h2>
+<svg viewBox="0 0 940 330" role="img" aria-label="grpo.yaml holds one policy_model option and is checked by RL; gym.yaml holds the rest, including the template flags and the old sampling pin, and is only read by Gym">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--dim)"/></marker></defs>
-<rect class="ok" x="10" y="10" width="440" height="200" rx="9" style="fill:none;stroke-dasharray:6 4"/>
-<text class="g" x="22" y="30">RL side: CI and RL's startup checks see this</text>
-<rect class="box" x="22" y="44" width="200" height="72" rx="7"/>
-<text class="tb" x="34" y="64">① load grpo.yaml</text>
-<text class="m" x="34" y="84">resolve every ${...}</text>
-<text class="d" x="34" y="104">policy.model_name = /ckpt</text>
-<rect class="box" x="238" y="44" width="200" height="72" rx="7"/>
-<text class="tb" x="250" y="64">② RL checks</text>
-<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/nemo_rl/environments/nemo_gym.py#L1425-L1437"><text class="m" x="250" y="84">nemo_gym.py L1425</text></a>
-<text class="d" x="250" y="104">read env.nemo_gym only</text>
-<path class="ar" d="M222,80 L236,80"/>
-<rect class="box" x="22" y="128" width="416" height="70" rx="7"/>
-<text class="tb" x="34" y="148">what RL hands Gym: env.nemo_gym</text>
-<text class="m" x="34" y="168">config_paths: [vllm_model_for_training.yaml,</text>
-<text class="rm" x="34" y="186">               "/abs/…/subagent_training/gym.yaml"]  ← just a string</text>
+<rect class="ok" x="10" y="10" width="440" height="252" rx="9" style="fill:none;stroke-dasharray:6 4"/>
+<text class="g" x="22" y="30">grpo.yaml: RL loads it and checks it</text>
+<rect class="box" x="22" y="42" width="416" height="66" rx="7"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/subagent_training/grpo.yaml#L30-L32"><text class="m" x="34" y="62">policy.tokenizer.chat_template_kwargs  L30</text></a>
+<text class="m" x="34" y="80">  enable_thinking: false</text>
+<text class="m" x="34" y="98">  truncate_history_thinking: false   ← what RL trains on</text>
+<rect class="box" x="22" y="116" width="416" height="48" rx="7"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/subagent_training/grpo.yaml#L94-L96"><text class="m" x="34" y="136">vllm_cfg…default_chat_template_kwargs  L94</text></a>
+<text class="d" x="34" y="154">the same two flags, typed again</text>
+<rect class="box" x="22" y="172" width="416" height="78" rx="7"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/subagent_training/grpo.yaml#L128-L131"><text class="m" x="34" y="192">env.nemo_gym.policy_model…vllm_model  L128</text></a>
+<text class="m" x="34" y="210">  uses_reasoning_parser: true</text>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/nemo_rl/environments/nemo_gym.py#L1425-L1437"><text class="m" x="34" y="234">RL check reads only this block</text></a>
 
-<rect class="bad" x="480" y="10" width="450" height="200" rx="9" style="fill:none;stroke-dasharray:6 4"/>
-<text class="r" x="492" y="30">Gym side: no RL check or CI test reads this</text>
-<rect class="box" x="492" y="44" width="200" height="72" rx="7"/>
-<text class="tb" x="504" y="64">③ Gym opens files</text>
-<a href="https://github.com/NVIDIA-NeMo/Gym/blob/91666f99091979a03d78b76558851f5bf1bbf43a/nemo_gym/config/global_config.py#L1811"><text class="m" x="504" y="84">load_extra_config_paths</text></a>
-<text class="d" x="504" y="104">merges gym.yaml in</text>
-<rect class="box" x="708" y="44" width="210" height="72" rx="7"/>
-<text class="tb" x="720" y="64">④ Gym fills its own</text>
-<text class="m" x="720" y="84">${policy_model_name}</text>
-<text class="m" x="720" y="102">${default_host}</text>
-<path class="ar" d="M692,80 L706,80"/>
-<rect class="box" x="492" y="128" width="426" height="70" rx="7"/>
-<text class="tb" x="504" y="148">⑤ servers start for training</text>
-<text class="m" x="504" y="168">policy_model, math_with_judge,</text>
-<text class="m" x="504" y="186">math_subagent (Claude Code harness)</text>
-<path class="ar" d="M438,160 L490,80"/>
-<text class="d" x="14" y="236">Why a second file: RL resolves grpo.yaml at ①, so ${policy_model_name} and ${default_host} there would fail with "interpolation key not found".</text>
-<text class="d" x="14" y="256">Those two only exist after RL hands the dict to Gym at ④. Inside gym.yaml, RL never sees them. That is also how a bad</text>
-<text class="d" x="14" y="276">sampling setting passed ② and only failed at ⑤, on GPU.</text>
+<rect class="bad" x="480" y="10" width="450" height="252" rx="9" style="fill:none;stroke-dasharray:6 4"/>
+<text class="r" x="492" y="30">gym.yaml: only Gym reads it, after RL's check</text>
+<rect class="box" x="492" y="42" width="426" height="208" rx="7"/>
+<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/subagent_training/gym.yaml#L18-L25"><text class="m" x="504" y="62">policy_model…vllm_model  L18-L25</text></a>
+<text class="m" x="504" y="84">  port: 6990</text>
+<text class="m" x="504" y="102">  propagate_context_overflow_errors: true</text>
+<text class="m" x="504" y="124">  chat_template_kwargs:          (2)</text>
+<text class="m" x="504" y="142">    enable_thinking: false</text>
+<text class="m" x="504" y="160">    truncate_history_thinking: false</text>
+<text class="rm" x="504" y="186">  sampling_overrides: {…}        (1)</text>
+<text class="d" x="504" y="206">(1) sat here until aae9a74c: passed RL, failed when</text>
+<text class="d" x="504" y="222">Gym started the server on GPU</text>
+<text class="d" x="504" y="240">(2) Gym sends these with every request</text>
+<path class="ar" d="M490,140 C470,140 460,80 440,78"/>
+<text class="d" x="14" y="290">(2) must equal the tokenizer flags on the left: Gym serves with one copy, RL trains with the other. gym.yaml can't point at policy.*</text>
+<text class="d" x="14" y="310">because RL never resolves it, so today the flags are typed in three places and the README says "keep them aligned".</text>
 </svg>
 
-<h2>Making it one file — proposed, not in the PR</h2>
-<p class="where"><b>Where it lands: the recipe only.</b> Move <code>gym.yaml</code>'s blocks under <code>env.nemo_gym</code> in <code>grpo.yaml</code>, and replace the env-var entry with <code>gym.yaml</code>'s own <code>local.yaml</code> entry. <b>No RL or Gym code change:</b> every other Gym recipe already writes its servers inline (<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/configs/recipes/llm/ppo-qwen3-0.6b-1n8g-megatron-gym-single-controller-forest.yaml#L112-L136">forest recipe L112-L136</a>).</p>
-<p>Only three references stop RL from reading the file, and none of them is needed:</p>
-<table>
-<tr><th>In gym.yaml</th><th>Inline in grpo.yaml</th><th>Why that's the same</th></tr>
-<tr><td><a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/subagent_training/gym.yaml#L39"><code>model: ${policy_model_name}</code></a></td><td><code>model: ${policy.model_name}</code></td><td>RL sets <code>policy_model_name</code> from <code>policy.model_name</code> (<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/nemo_rl/environments/nemo_gym.py#L1333">nemo_gym.py L1333</a>, <a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/nemo_rl/algorithms/single_controller_utils/setup.py#L817">setup.py L817</a>)</td></tr>
-<tr><td><a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/subagent_training/gym.yaml#L58"><code>sandbox_model_base_url: http://${default_host}:${…port}</code></a></td><td rowspan="2">delete both</td><td rowspan="2">Without it, Gym's harness points the sandbox at <code>policy_model</code>'s own address and swaps a loopback host for the node IP (<a href="https://github.com/NVIDIA-NeMo/Gym/blob/91666f99091979a03d78b76558851f5bf1bbf43a/responses_api_agents/harness_agent/app.py#L307-L328">harness_agent/app.py L307-L328</a>). The fixed port was only there to build that URL.</td></tr>
-<tr><td><a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/subagent_training/gym.yaml#L21"><code>port: 6990</code></a></td></tr>
-</table>
-<p>The env-var entry in <code>config_paths</code> goes away too: Gym looks for a relative entry only in its own search folders, never next to the recipe (<a href="https://github.com/NVIDIA-NeMo/Gym/blob/91666f99091979a03d78b76558851f5bf1bbf43a/nemo_gym/__init__.py#L60-L74"><code>component_search_roots</code></a>). <code>SUBAGENT_EXAMPLE_DIR</code> stays for <code>settings.json</code>, the two profile copies and the data path, which are read outside RL's loader.</p>
-<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5113#discussion_r4985014484">review comment C3 — grpo.yaml:127</a></p>
+<h2>The fix — proposed, not in the PR</h2>
+<p class="where"><b>Where it lands: the recipe only.</b> Move <code>gym.yaml</code>'s <code>policy_model</code> block into <code>grpo.yaml</code>'s existing <code>env.nemo_gym.policy_model</code>. <b>No RL or Gym code change; <code>gym.yaml</code> stays</b> for the agent, sandbox and scorer. Other recipes already set <code>policy_model</code>'s template flags here (<a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/examples/nemo_gym/grpo_workplace_assistant_nemotron_nano_v2_9b.yaml#L345-L352">workplace-assistant recipe L345-L352</a>).</p>
+<p class="pclbl">grpo.yaml, env.nemo_gym.policy_model — after (proposed)</p>
+<pre class="pc">    policy_model:
+      responses_api_models:
+        vllm_model:
+          uses_reasoning_parser: true
+<span class="add">          port: 6990                                                 </span><span class="cm"># moved from gym.yaml</span>
+<span class="add">          propagate_context_overflow_errors: true                    </span><span class="cm"># moved from gym.yaml</span>
+<span class="add">          chat_template_kwargs: ${policy.tokenizer.chat_template_kwargs}  </span><span class="cm"># one source, not a copy</span></pre>
+<p class="pclbl">gym.yaml — after</p>
+<pre class="pc"><span class="del">policy_model: {responses_api_models: {vllm_model: {port, propagate_…, chat_template_kwargs}}}</span>
+math_subagent: …                                               <span class="cm"># unchanged; its ${policy_model…port} still resolves:</span>
+                                                               <span class="cm"># Gym merges, puts RL's block on top, then fills references</span></pre>
+<p class="pcref">Real code: <a href="https://github.com/NVIDIA-NeMo/RL/blob/aae9a74c06b289653fdec2c4b75c3d5f76dbbf47/nemo_rl/environments/nemo_gym.py#L1425-L1437">RL's <code>sampling_overrides</code> check</a>, <a href="https://github.com/NVIDIA-NeMo/Gym/blob/91666f99091979a03d78b76558851f5bf1bbf43a/responses_api_models/vllm_model/app.py#L1470-L1472">Gym sends <code>chat_template_kwargs</code></a>, <a href="https://github.com/NVIDIA-NeMo/Gym/blob/91666f99091979a03d78b76558851f5bf1bbf43a/nemo_gym/config/global_config.py#L1826-L1828">Gym's merge order</a>.</p>
+<p class="cref">🔴 <a href="https://github.com/NVIDIA-NeMo/RL/pull/5113#discussion_r4985147210">review comment C3 — grpo.yaml:128-131</a></p>
 
-<div class="hl"><b>So what.</b> The two-file setup works today: C1 was fixed, and the author's 3-step GPU run passed. Folding it into one file makes every Gym setting go through the same checks and CI test as the rest of the recipe, so the next mistake like C1 fails on a laptop, not on a GPU node. The folded recipe has not been run yet, so the smoke run should be repeated after the move.</div>
+<div class="hl"><b>So what.</b> One block moves, nothing else changes. The next bad option on the trained server fails at RL startup with RL's own message instead of on a GPU node, and the template flags have one source, so the served and trained prompts can't drift apart. The moved block has not been run, so the 3-step smoke run should be repeated.</div>
 
 </div>
 </body>
