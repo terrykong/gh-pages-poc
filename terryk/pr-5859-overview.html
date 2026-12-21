@@ -83,7 +83,7 @@ svg .ah{fill:var(--dim)}
 <div class="status"><dl>
 <dt>Before</dt><dd>(A) Logging many metrics in one call could make training wait on the TensorBoard writer. (B) A Docker build that drops the uv cache and prefetches Gym environments shipped with broken package links.</dd>
 <dt>This PR</dt><dd>(A) Writes all metrics from one call as one TensorBoard event. (B) Installs the outer Gym prefetch with hardlinks when the cache will be deleted.</dd>
-<dt>Status</dt><dd><span class="verdict good">Both fixed by this PR.</span> One review item is open on commit B: its docs edit lands in the frozen <code>docs/</code> folder, so CI will fail (B1).</dd>
+<dt>Status</dt><dd><span class="verdict good">B fixed and A improved by this PR.</span> One review item is open on commit B: its docs edit lands in the frozen <code>docs/</code> folder, so CI will fail (B1).</dd>
 </dl></div>
 <nav class="chain"><span class="here">0 · how the two commits fit</span>
 <a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5859-tensorboard-batching.html">A · one TensorBoard event per call</a>
@@ -101,9 +101,9 @@ svg .ah{fill:var(--dim)}
 <line x1="270" y1="66" x2="356" y2="66" class="arr" marker-end="url(#ah)"/>
 <text x="276" y="58" class="note">queue</text>
 <rect x="360" y="34" width="250" height="64" rx="8" class="box"/>
-<text x="372" y="56" class="lbl">writer queue (10 places)</text>
-<text x="372" y="76" class="badt">before: 12 events → waits</text>
-<text x="372" y="91" class="okt">after: 1 event → no wait</text>
+<text x="372" y="56" class="lbl">queue: 10 places, starts empty</text>
+<text x="372" y="76" class="badt">before: 12 events → can wait</text>
+<text x="372" y="91" class="okt">after: 1 event, no wait if empty</text>
 <line x1="610" y1="66" x2="696" y2="66" class="arr" marker-end="url(#ah)"/>
 <text x="616" y="58" class="note">thread</text>
 <rect x="700" y="34" width="220" height="64" rx="8" class="box"/>
@@ -135,8 +135,8 @@ svg .ah{fill:var(--dim)}
 <h2>Each commit at a glance</h2>
 <table><tr><th>Commit</th><th>Why it was needed</th><th>What changed</th><th>How it is tested</th><th>Review</th></tr>
 <tr><td><a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5859-tensorboard-batching.html">A · <code>3c42dedb</code></a><br><code>perf(logging)</code></td>
-<td>Each metric was its own event, and the writer holds only 10 pending events. A call with more metrics than that waited for disk writes.</td>
-<td><a href="https://github.com/NVIDIA-NeMo/RL/blob/f22ba87ae12210434bb214477509dea0e56b2cc4/nemo_rl/utils/logger.py#L220"><code>log_metrics</code></a> builds one <code>Summary</code> with every valid metric and queues it once.</td>
+<td>Each metric was its own event, and the writer holds only 10 pending events. A call with more metrics than that could wait for disk writes.</td>
+<td><a href="https://github.com/NVIDIA-NeMo/RL/blob/f22ba87ae12210434bb214477509dea0e56b2cc4/nemo_rl/utils/logger.py#L220"><code>log_metrics</code></a> builds one <code>Summary</code> with every valid metric and queues it once: one queue slot per call instead of one per metric.</td>
 <td>A new test writes the same metrics both ways to real event files and compares tags, steps and values (<a href="https://github.com/NVIDIA-NeMo/RL/blob/f22ba87ae12210434bb214477509dea0e56b2cc4/tests/unit/utils/test_logger.py#L217">test</a>). Putting the old code back fails 6 tests.</td>
 <td>No findings. The timing ask is answered in the description: about 91 ms → 1.2 ms per logging call (timed locally); H100 training step time within run-to-run variation.</td></tr>
 <tr><td><a href="https://terrykong.github.io/gh-pages-poc/terryk/pr-5859-gym-prefetch-links.html">B · <code>f22ba87a</code></a><br><code>fix(docker)</code></td>
